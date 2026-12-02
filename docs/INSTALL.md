@@ -263,6 +263,12 @@ podman run --rm --device nvidia.com/gpu=1 \
 
 ## 12. Optional: per-host overrides
 
+- **Compute backend**: the image runs the **cuda** backend with **triton disabled**
+  (the safe default — see the "Compute backends" section of
+  [README.md](../README.md#compute-backends-which-one-to-use-and-why)). Enable triton
+  only if you run quantized/weight-only paths and measure a win:
+  `python3 main.py ... --enable-triton-backend`.
+
 - **Different GPU**: edit `devices:` in `compose.yml` or `--device` in the `make run` target (step 7).
 - **Different port**: change `8188` in the `ports:` section of `compose.yml`, the
   `EXPOSED_PORT` build arg (default 8188), and the `-p` flag in `make run`.

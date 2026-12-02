@@ -26,6 +26,49 @@ Once published, pull instead of build:
 podman pull ghcr.io/forkineye/comfycontainer:latest
 ```
 
+## Compute backends (which one to use, and why)
+
+ComfyUI (via `comfy-kitchen`) supports several compute backends. The ones on this
+host — **cuda** and **eager** — are enabled and healthy; **triton** is available but
+**disabled by default** (see below).
+
+| Backend | Status (this image) | When to use |
+|---------|--------------------|-------------|
+| **cuda** (NVIDIA) | ✅ enabled | The default for NVIDIA GPUs (Blackwell SM100/SM120). Superset of triton's capabilities — fp16 conv3d/linear, window_attention, int8/fp8 quantization, `sol_attn`, mesh_bvh, `connected_components`, etc. |
+| **eager** | ✅ enabled | Fallback/compatibility; reference implementation of the kernels (slower). Rarely wanted alone. |
+| **triton** | ❌ disabled by default (opt-in) | Only for **quantized/weight-only paths** (fp8/fp4/int8: `quantize_mxfp8`, `quantize_nvfp4`, `int8_linear`, `dequantize_per_tensor_fp8`, `na3d`, rope/`rms_*` variants, `w4a8_int8_linear`). Not a general speed boost. |
+| **hip** (ROCm/AMD) | ❌ not available | AMD only — auto-selected by ComfyUI on supported AMD devices (gfx11/RDNA). |
+| **ascend** | ❌ not available | Ascend NPUs — requires `torch_npu` (not installed). |
+
+### Why triton is NOT enabled by default
+
+1. It is explicitly opt-in in `comfy/quant_ops.py`
+   (`--enable-triton-backend` to turn on) and **disabled at launch on every platform**.
+2. It only accelerates the **quantized/weight-only** path. The standard fp16/bf16
+   inference path (PyTorch SDPA flash/mem-efficient attention, fp16 conv3d/linear)
+   never touches triton.
+3. The cuda backend has a **strict superset** of triton's capabilities and is the
+   path this image is tuned for on Blackwell. Routing through triton would add
+   triton compile/cache overhead on first use with no measured general benefit.
+
+### When enabling triton is worth testing
+
+- You specifically run **quantized models** (fp8/fp4/int8 weight-only) and observe a
+  measurable slowdown in those specific ops on your Blackwell GPU, or
+- You want to A/B the kernel selection for the quantized paths.
+
+Test it by launching with the flag (triton 3.9.0 is already installed in the image):
+
+```bash
+python3 main.py --listen 0.0.0.0 --port 8188 --enable-triton-backend
+```
+
+and benchmark the same workflow before/after. Revert afterwards if there's no
+benefit — for fp16/bf16 inference the default (cuda, no triton) is the right choice.
+
+(To force triton off even if someone enabled it, `--disable-triton-backend` overrides
+the flag.)
+
 ## Layout
 
 ```
