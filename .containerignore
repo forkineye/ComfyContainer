@@ -1,0 +1,12 @@
+.git
+.gitignore
+.github
+.release-version
+.env
+.env.*
+!.env.example
+data
+*.md
+Makefile
+compose.yml
+.containerignore

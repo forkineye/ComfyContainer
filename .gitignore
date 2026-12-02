@@ -1,0 +1,11 @@
+# Host data directories (bind-mounted at runtime)
+data/
+
+# Local env / secrets
+.env
+.env.local
+
+# Editor / OS noise
+.DS_Store
+*.swp
+*~

@@ -1,0 +1,34 @@
+# Podman-friendly Compose for ComfyContainer.
+# Requires: podman >= 4 with podman-compose (or docker-compose-compatible `podman compose`).
+# GPU passthrough uses `devices: ["nvidia.com/gpu=all"]` (podman-native).
+
+services:
+  comfyui:
+    image: ghcr.io/forkineye/comfycontainer:latest
+    build:
+      context: .
+      dockerfile: Containerfile
+      # Uncomment to override build args (defaults baked in Containerfile):
+      # args:
+      #   COMFYUI_REF: v0.47.0
+      #   TORCH_VERSION: 2.15.0
+      #   EXPOSED_PORT: 8188
+    ports:
+      - "8188:8188"
+    volumes:
+      - ./data/models:/opt/ComfyUI/models
+      - ./data/input:/opt/ComfyUI/input
+      - ./data/output:/opt/ComfyUI/output
+      - ./data/custom_nodes:/opt/ComfyUI/custom_nodes
+      - ./data/temp:/opt/ComfyUI/temp
+      - ./data/user:/opt/ComfyUI/user
+    devices:
+      - "nvidia.com/gpu=all"
+    environment:
+      # Passthrough of optional runtime flags; defaults baked into the image.
+      COMFYUI_FLAGS: ${COMFYUI_FLAGS:---listen 0.0.0.0}
+      EXPOSED_PORT: ${EXPOSED_PORT:-8188}
+    restart: unless-stopped
+    shm_size: 1g
+    # GPU access needs the NVIDIA container toolkit / podman --device setup.
+    # If devices: does not work on your host, see README "Running with GPU".

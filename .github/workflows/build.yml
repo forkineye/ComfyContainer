@@ -1,0 +1,89 @@
+name: build-push
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  packages: write
+  contents: write
+  id-token: write
+
+jobs:
+  build:
+    name: Build + push to ghcr.io
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman podman-compose
+          podman --version
+
+      - name: Resolve ComfyUI tag + compute image tag
+        id: meta
+        run: |
+          set -euo pipefail
+          GH_TOKEN="${{ secrets.GITHUB_TOKEN }}"
+          export GH_TOKEN
+          COMFYUI_REF="$(gh api repos/Comfy-Org/ComfyUI/releases/latest --jq '.tag_name')"
+          echo "comfyui_ref=${COMFYUI_REF}" >> "$GITHUB_OUTPUT"
+          INCREMENT="$(cat .release-version | tr -d '[:space:]')"
+          echo "increment=${INCREMENT}" >> "$GITHUB_OUTPUT"
+          IMAGE_TAG="${COMFYUI_REF}-${INCREMENT}"
+          echo "image_tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "ComfyUI=${COMFYUI_REF}, increment=${INCREMENT}, image tag=${IMAGE_TAG}"
+
+      - name: Build image
+        id: build
+        run: |
+          set -euo pipefail
+          podman build \
+            --build-arg BASE_IMAGE=nvidia/cuda:13.4.3-runtime-ubuntu24.04 \
+            --build-arg COMFYUI_REF="${{ steps.meta.outputs.comfyui_ref }}" \
+            --build-arg TORCH_VERSION=2.15.0 \
+            --build-arg TORCHVISION_VERSION=0.29.2 \
+            --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu134 \
+            --build-arg COMFYUI_FLAGS="--listen 0.0.0.0" \
+            --build-arg EXPOSED_PORT=8188 \
+            -t ghcr.io/${{ github.repository_owner }}/comfycontainer:latest \
+            -t ghcr.io/${{ github.repository_owner }}/comfycontainer:${{ steps.meta.outputs.image_tag }} \
+            -f Containerfile .
+
+      - name: Login to ghcr.io
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Push to ghcr.io
+        run: |
+          set -euo pipefail
+          podman push ghcr.io/${{ github.repository_owner }}/comfycontainer:latest
+          podman push ghcr.io/${{ github.repository_owner }}/comfycontainer:${{ steps.meta.outputs.image_tag }}
+
+      - name: Push release tag (if this is a tag push)
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF#refs/tags/}"
+          podman tag ghcr.io/${{ github.repository_owner }}/comfycontainer:latest \
+            ghcr.io/${{ github.repository_owner }}/comfycontainer:${TAG}
+          podman push ghcr.io/${{ github.repository_owner }}/comfycontainer:${TAG}
+
+      - name: Bump increment + commit back (only on push to main)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          NEW_INCREMENT=$(( $(cat .release-version | tr -d '[:space:]') + 1 ))
+          echo "${NEW_INCREMENT}" > .release-version
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .release-version
+          git commit -m "chore: bump .release-version to ${NEW_INCREMENT} [skip ci]" || echo "No change"
+          git push
