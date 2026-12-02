@@ -9,4 +9,7 @@ data
 *.md
 Makefile
 compose.yml
+compose.podman.yml
+compose.docker.yml
 .containerignore
+scripts

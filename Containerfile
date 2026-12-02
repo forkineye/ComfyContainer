@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 #
-# ComfyContainer — Podman-native ComfyUI image for NVIDIA Blackwell GPUs (SM100/SM120).
+# ComfyContainer — engine-agnostic ComfyUI image for NVIDIA Blackwell GPUs (SM100/SM120).
+# Built by podman (preferred) or docker; the Makefile/CI auto-detect the engine.
 #
 # Base: nvidia/cuda runtime image (NOT devel) — torch is installed from the
 # official cu134 wheel index. GPU is only needed at runtime, not at build time.

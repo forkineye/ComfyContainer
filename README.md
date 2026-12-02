@@ -1,8 +1,11 @@
 # ComfyContainer
 
-Podman-native container for [ComfyUI](https://github.com/Comfy-Org/ComfyUI), built for
+Podman-first container for [ComfyUI](https://github.com/Comfy-Org/ComfyUI), built for
 **NVIDIA Blackwell GPUs (SM100/SM120)** using PyTorch `cu134` wheels on an
 `nvidia/cuda:13.4.x-runtime` base.
+
+**Container engine:** podman (preferred) or docker — auto-detected everywhere
+(Makefile, scripts, CI). Podman wins whenever it is available.
 
 **👉 New to this host? Start with [docs/INSTALL.md](docs/INSTALL.md)** — the full,
 step-by-step installation guide (system requirements, NVIDIA Container Toolkit,
@@ -10,21 +13,59 @@ SELinux config, GPU selection, build & run, troubleshooting).
 
 ## Quickstart (assuming the install steps are done)
 
-```bash
-# Build the image (podman; docker is NOT used)
-make build
+No build needed once published — download and run with either compose file:
 
-# Run with GPU passthrough (persistent ./data/* mounts)
-podman compose up -d        # recommended
-# ...or: make run           # foreground
+```bash
+# 1. Pick the sample matching your engine, and rename it to compose.yml:
+mv compose.podman.yml compose.yml    # podman (default)
+# (or: mv compose.docker.yml compose.yml  # docker)
+
+# 2. Download and run — compose.yml is the default filename
+podman compose up -d     # podman (or: docker compose up -d)
+
 # ...then open http://localhost:8188
 ```
 
-Once published, pull instead of build:
+Or build the image first, then run:
 
 ```bash
-podman pull ghcr.io/forkineye/comfycontainer:latest
+make build                  # engine auto-detected: podman, else docker
+make up                     # compose, background
+# ...or: make run           # foreground
 ```
+
+Once published, you can pull instead of build:
+
+```bash
+podman pull ghcr.io/forkineye/comfycontainer:latest    # or: docker pull ...
+```
+
+## Container engines
+
+Everything in this repository detects the container engine at runtime
+(Makefile, scripts, CI); wherever you use make, the detected engine is used:
+
+- **podman** (preferred, default) — used when installed. `compose.podman.yml` holds
+  the SELinux `:z` mount labels needed on Fedora enforcing hosts.
+- **docker** — used when podman is absent. `compose.docker.yml` is the
+  equivalent sample (same content without the podman-only `:z` labels).
+  Docker also accepts the CDI device selector
+  (`--device nvidia.com/gpu=1`) on modern versions (>= 25) with the NVIDIA
+  Container Toolkit.
+
+Both compose files are committed as copy-paste samples — rename the one
+matching your engine to `compose.yml` (gitignored) and use the default
+filename, no make required:
+
+```bash
+mv compose.podman.yml compose.yml    # podman sample
+# (or: mv compose.docker.yml compose.yml  # docker sample)
+
+podman compose up -d                 # podman (or: docker compose up -d)
+```
+
+Use `scripts/detect-engine.sh` to print the detected engine, and
+`make check-compose` to validate the compose file for the active engine.
 
 ## Compute backends & attention paths
 
@@ -105,24 +146,35 @@ Benchmark the same workflow before/after, then revert if there is no benefit.
 ## Layout
 
 ```
-Containerfile              # podman-native build
+Containerfile              # engine-agnostic build
 .containerignore           # keep build context small
 .release-version           # integer increment (single-line)
 .env.example               # documented defaults
-compose.yml                # podman-compatible compose
-Makefile                   # build/run/push convenience
+compose.podman.yml                # podman sample (:z SELinux labels)
+compose.docker.yml         # docker sample (same, without :z labels)
+compose.yml                  # local, gitignored — rename of the sample you want
+Makefile                   # build/run/push convenience (engine-detected)
+scripts/detect-engine.sh   # engine detection helper (podman > docker)
 docs/INSTALL.md            # FULL installation guide (start here)
 README.md                  # this file
-.github/workflows/build.yml  # CI: build + push to ghcr.io
+.github/workflows/build.yml  # CI: build + push to ghcr.io (engine-detected)
 ```
+
+`compose.podman.yml` and `compose.docker.yml` are committed sample compose files
+for podman and docker respectively. Pick the one matching your engine and
+rename it to `compose.yml` (gitignored) — plain `podman compose up -d` /
+`docker compose up -d` then work with no `-f` flag. `make` uses your local
+`compose.yml` when present, and falls back to the engine-specific sample
+otherwise.
 
 ## Shortcuts
 
 - **Host paths**: `./data/{models,input,output,custom_nodes,temp,user}` (created on first
-  run; edit `compose.yml` to change). SELinux-safe `:z` labels are already applied.
+  run; edit your `compose.yml` to change). SELinux-safe `:z` labels are applied automatically
+  (podman only; stripped automatically for docker).
 - **GPU**: defaults to GPU 1 (RTX 5060 Ti) so GPU 0 stays free. See
   [docs/INSTALL.md](docs/INSTALL.md#7-choose-the-right-gpu-very-important) for selection.
-- **SELinux**: `sudo setsebool -P container_use_devices on` is required on Fedora enforcing hosts.
+- **SELinux**: `sudo setsebool -P container_use_devices on` is required on Fedora enforcing hosts (podman only — docker handles mounts its own way).
 - **Flags/port**: defaults `--listen 0.0.0.0 --port 8188` (build arg `COMFYUI_FLAGS` / `EXPOSED_PORT`).
 
 ## Build args

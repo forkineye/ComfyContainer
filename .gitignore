@@ -9,3 +9,6 @@ data/
 .DS_Store
 *.swp
 *~
+
+# Local compose file (rename of a sample for your use case — see README)
+compose.yml

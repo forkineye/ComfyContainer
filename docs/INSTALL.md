@@ -6,7 +6,10 @@ GPU host — from a clean Fedora/RHEL-like system to a serving ComfyUI at
 SELinux, and the ComfyContainer build/run itself.
 
 Everything is tested on **Fedora 45, x86_64, Podman 6.2.0 + podman-compose 1.6.0,
-NVIDIA driver 620.70.06, NVIDIA Container Toolkit 1.20.2** with two GPUs.
+NVIDIA driver 620.70.06, NVIDIA Container Toolkit 1.20.2** with two GPUs. Docker is
+supported, too — every script and automation uses podman when it is available and
+falls back to docker otherwise (see "Container engines" and "Container engine"
+below).
 
 ---
 
@@ -15,14 +18,14 @@ NVIDIA driver 620.70.06, NVIDIA Container Toolkit 1.20.2** with two GPUs.
 | Requirement | Why |
 |------------|-----|
 | A 64-bit Linux host (Fedora/RHEL-like tested; other distros should work — adjust the package commands) | The container is an OCI image; the host provides the kernel |
-| Podman >= 4 and `podman-compose` (or `docker-compose`-compatible provider) | Container engine — the project does **not** use Docker |
+| podman >= 4 and `podman-compose` (preferred) **or** docker >= 25 | Container engine — auto-detected (podman wins when both are available) |
 | An NVIDIA GPU (Blackwell SM100/SM120 tested; SM80/SM90 should also work) | ComfyUI requires CUDA |
 | The NVIDIA driver installed and working | `nvidia-smi` must print the GPU table on the host |
 | The **NVIDIA Container Toolkit** (provides the CDI spec used for GPU access) | Without it, `--device nvidia.com/gpu=...` fails |
 | SELinux **not blocking device access** (Fedora enforcing: `container_use_devices` boolean ON) | The devices stay inaccessible ("Insufficient Permissions") otherwise |
 | ~10 GB free disk (build context + pip cache + image, plus model storage at runtime) | ComfyUI clones ~400 MB of Python code; torch pulls ~2.5 GB of cu134 wheels |
 
-Not required: Docker, a CUDA toolkit on the host (only the driver), `nvidia-smi`
+Not required: a CUDA toolkit on the host (only the driver), `nvidia-smi`
 inside the container (the image ships its own CUDA runtime).
 
 ---
@@ -30,9 +33,11 @@ inside the container (the image ships its own CUDA runtime).
 ## 2. Verify the host before installing anything
 
 ```bash
-nvidia-smi            # prints the GPU table; if it fails, fix the driver first
-podman --version      # prints podman version (e.g. 6.2.0)
-podman-compose --version
+nvidia-smi                  # prints the GPU table; if it fails, fix the driver first
+scripts/detect-engine.sh    # prints "podman" or "docker" (the engine used below)
+podman --version            # podman path (e.g. 6.2.0)
+podman-compose --version    # podman path
+# docker path: docker --version && docker compose version
 ```
 
 If `nvidia-smi` fails, install/reinstall the NVIDIA driver for your distro (Fedora:
@@ -42,7 +47,12 @@ for your exact distro; Secure Boot must be disabled or signed in some cases).
 
 ---
 
-## 3. Install Podman
+## 3. Install the container engine (podman preferred, docker also supported)
+
+Detect the engine with `scripts/detect-engine.sh`. Podman wins when both are
+available.
+
+**Podman (default):**
 
 ```bash
 sudo dnf install -y podman podman-compose
@@ -51,12 +61,24 @@ sudo dnf install -y podman podman-compose
 (Ubuntu/Debian equivalent: `sudo apt install podman podman-compose` — note the NVIDIA
 toolkit and SELinux steps below are Fedora-specific; on non-SELinux systems skip that step.)
 
+**Docker (fallback):**
+
+```bash
+# Fedora: sudo dnf install -y docker  (docker compose plugin: sudo dnf install -y docker-compose-plugin)
+# Ubuntu/Debian: sudo apt install -y docker.io docker-compose-v2
+```
+
+Requires docker >= 25 (CDI device-selector support) with the NVIDIA Container
+Toolkit. No `podman-compose` needed — `docker compose` handles the compose file, and
+`make` generates a docker-compatible variant automatically (see "Container engines"
+in the README).
+
 ---
 
 ## 4. Install the NVIDIA Container Toolkit
 
-This provides `/var/run/cdi/nvidia.yaml`, which lets Podman pass specific GPUs into a
-container via `--device nvidia.com/gpu=<selector>`.
+This provides `/var/run/cdi/nvidia.yaml`, which lets podman (and docker >= 25) pass
+specific GPUs into a container via `--device nvidia.com/gpu=<selector>`.
 
 The simplest path (what the reference host did):
 
@@ -121,11 +143,11 @@ published yet at document time). For local development:
 cd ComfyContainer
 ```
 
-Alternatively, once published, pull the image directly:
+Alternatively, once published, pull the image directly (engine-agnostic):
 
 ```bash
-podman pull ghcr.io/forkineye/comfycontainer:latest
-# and skip step 7 (build)
+make pull   # = "<engine> pull ghcr.io/forkineye/comfycontainer:latest"
+# and skip step 7/8 (build)
 ```
 
 ---
@@ -147,10 +169,11 @@ nvidia-smi --query-gpu=index,name,uuid --format=csv,noheader
 cat /var/run/cdi/nvidia.yaml
 
 # 3. Select it (index "1" below = PCI 02:00.0 = the RTX 5060 Ti on the reference host):
-podman run --rm --device nvidia.com/gpu=1 <image> nvidia-smi
+<engine> run --rm --device nvidia.com/gpu=1 <image> nvidia-smi
 ```
+(`<engine>` = `scripts/detect-engine.sh`, e.g. `podman` or `docker`.)
 
-`compose.yml` and the `make run` target default to `nvidia.com/gpu=1`. To use another
+`compose.yml` (the sample you renamed) and the `make run` target default to `nvidia.com/gpu=1`. To use another
 GPU, edit the `devices:` section (compose) or the `--device` flag (make), e.g.
 `"nvidia.com/gpu=0"`, or `"nvidia.com/gpu=GPU-<uuid>"` for the most precise selector.
 
@@ -160,10 +183,10 @@ GPU, edit the `devices:` section (compose) or the `--device` flag (make), e.g.
 
 ```bash
 cd ComfyContainer
-make build
+make build   # or: <engine> build ... — engine is auto-detected
 ```
 
-This runs `podman build` with the pinned defaults from `Containerfile`:
+This runs `<engine> build` with the pinned defaults from `Containerfile`:
 
 | Build arg | Default |
 |-----------|---------|
@@ -176,7 +199,7 @@ This runs `podman build` with the pinned defaults from `Containerfile`:
 | `EXPOSED_PORT` | `8188` |
 | `EXTRA_PIP_REQS` | *(empty)* — comma-separated extra pip pins |
 
-Use `podman build ... --build-arg <NAME>=<value>` directly, or edit the defaults, if you
+Use `<engine> build ... --build-arg <NAME>=<value>` directly, or edit the defaults, if you
 want to change any of them. The build needs **no GPU** — it only needs network access
 to the PyTorch wheel index and GitHub.
 
@@ -184,15 +207,27 @@ to the PyTorch wheel index and GitHub.
 
 ## 9. Run it
 
-### Option A — compose (recommended)
+### Option A — compose (recommended, no make needed)
+
+Both sample compose files are committed — rename the one matching your
+engine to `compose.yml` (gitignored), then use the default filename:
 
 ```bash
+# podman
+mv compose.podman.yml compose.yml
 podman compose up -d
+
+# docker
+mv compose.docker.yml compose.yml
+docker compose up -d
 ```
 
-The compose file bind-mounts `./data/{models,input,output,custom_nodes,temp,user}`
-(with `:z` SELinux labels) into `/opt/ComfyUI/<same>` and passes GPU 1 via
-`devices: ["nvidia.com/gpu=1"]`.
+(Under podman, `make up` runs the same thing.) The compose file
+bind-mounts `./data/{models,input,output,custom_nodes,temp,user}` into
+`/opt/ComfyUI/<same>` and passes GPU 1 via `devices: ["nvidia.com/gpu=1"]`.
+The podman sample carries SELinux `:z` mount labels (needed on Fedora enforcing
+hosts); the docker sample is the same file without those labels — docker handles
+mount labels itself.
 
 ### Option B — make
 
@@ -200,10 +235,10 @@ The compose file bind-mounts `./data/{models,input,output,custom_nodes,temp,user
 make run      # foreground, GPU 1, same mounts
 ```
 
-### Option C — plain podman
+### Option C — plain run (engine-agnostic)
 
 ```bash
-podman run --rm \
+<engine> run --rm \
   --device nvidia.com/gpu=1 \
   -p 8188:8188 \
   -v "$(pwd)/data/models:/opt/ComfyUI/models:z" \
@@ -216,12 +251,16 @@ podman run --rm \
   ghcr.io/forkineye/comfycontainer:latest
 ```
 
+The `:z` SELinux labels are podman-only; for docker, drop the `:z` suffix from each
+`-v` flag (docker manages mount labels itself). `make run` handles this
+automatically.
+
 Then open **http://localhost:8188**.
 
 ### Persistence
 
 All runtime state lives under `./data/` on the host (bind-mounted). Change the paths by
-editing `compose.yml` (or the `-v` flags in the `make run` target). Put your models into
+editing your `compose.yml` (or the `-v` flags in the `make run` target). Put your models into
 `./data/models` — ComfyUI expects `models/checkpoints/`, `models/loras/`, `models/vae/`
 etc. (create the subdirectories yourself; the empty skeletons are not created for you).
 
@@ -234,12 +273,12 @@ etc. (create the subdirectories yourself; the empty skeletons are not created fo
 curl -fsS http://127.0.0.1:8188/ | head -5
 
 # 2. GPU really inside the container:
-podman run --rm --device nvidia.com/gpu=1 \
+<engine> run --rm --device nvidia.com/gpu=1 \
   docker.io/nvidia/cuda:13.4.3-runtime-ubuntu24.04 \
   nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader
 
 # 3. Inside ComfyContainer, torch sees the GPU:
-podman run --rm --device nvidia.com/gpu=1 \
+<engine> run --rm --device nvidia.com/gpu=1 \
   ghcr.io/forkineye/comfycontainer:latest \
   python3 -c 'import torch; print(torch.cuda.get_device_name(0))'
 ```
@@ -256,7 +295,7 @@ podman run --rm --device nvidia.com/gpu=1 \
 | `ls: cannot access '/opt/ComfyUI/custom_nodes': Permission denied` | SELinux shared label missing → add `:z` to host-dir mounts (default in compose/Makefile) |
 | `Failed to remove temp directory /opt/ComfyUI/temp: Device or resource busy` | Harmless — `temp` is a bind mount; ComfyUI continues |
 | `nvidia-smi` shows both GPUs | `--device nvidia.com/gpu=all` was used; use `=1` (or a UUID) instead |
-| `curl: (7) Failed to connect` | Not running yet, or wrong port → check `podman ps` and the `8188:8188` mapping; see logs: `podman compose logs -f` |
+| `curl: (7) Failed to connect` | Not running yet, or wrong port → check `<engine> ps` and the `8188:8188` mapping; see logs: `make logs` |
 | GPU 0 in use by another process | Don't pass `all`; select GPU 1 (the 5060 Ti) |
 
 ---
@@ -271,8 +310,8 @@ podman run --rm --device nvidia.com/gpu=1 \
   `python3 main.py ... --enable-triton-backend`. See the README for when to install
   `sageattn3` / `flash-attn` and how to select `"comfy_kitchen_int8"` attention.
 
-- **Different GPU**: edit `devices:` in `compose.yml` or `--device` in the `make run` target (step 7).
-- **Different port**: change `8188` in the `ports:` section of `compose.yml`, the
+- **Different GPU**: edit `devices:` in your `compose.yml` or the `--device` flag in the `make run` target (step 7).
+- **Different port**: change `8188` in the `ports:` section of your `compose.yml`, the
   `EXPOSED_PORT` build arg (default 8188), and the `-p` flag in `make run`.
 - **Extra pip packages**: add `EXTRA_PIP_REQS` build arg (comma-separated pins, e.g.
   `EXTRA_PIP_REQS=some-pkg==1.2.3`) or bake them into the `Containerfile`.
