@@ -154,18 +154,26 @@ make pull   # = "<engine> pull ghcr.io/forkineye/comfycontainer:latest"
 
 ## 7. Choose the right GPU (very important)
 
-The default target on the reference host is **GPU 1 (NVIDIA GeForce RTX 5060 Ti,
-PCI 02:00.0)** — GPU 0 (RTX PRO 4000 Blackwell, PCI 01:00.0) is already in use by
-another process (`basalt`), so it must NOT be passed through (e.g. don't use
-`--device nvidia.com/gpu=all`).
+**The shipped samples pass every GPU through (`nvidia.com/gpu=all`) by default.** That
+is the right choice for a dedicated ComfyUI host — if another process is already using
+one of your GPUs, narrow the selector instead of hand-editing flags:
 
-To pick a different GPU:
+```bash
+# Local testing: target only the idle GPU. On the reference host that is
+# GPU 1 (NVIDIA GeForce RTX 5060 Ti, PCI 02:00.0) — GPU 0 (RTX PRO 4000 Blackwell,
+# PCI 01:00.0) is already in use by another process (`basalt`):
+GPU_SELECTOR=1 podman compose up -d      # one-shot, no env change
+# ...or, persistently (local testing on THIS host — .env is gitignored):
+#   echo 'GPU_SELECTOR=1' > .env
+```
+
+If you add/remove GPUs, or the indices look wrong, recheck the mapping:
 
 ```bash
 # 1. See which host index / name / UUID your GPU is:
 nvidia-smi --query-gpu=index,name,uuid --format=csv,noheader
 
-# 2. Check which CDI name maps to it (indices do NOT necessarily match host indices):
+# 2. Check which CDI name maps to it (CDI index N is NOT the same as host CUDA index):
 cat /var/run/cdi/nvidia.yaml
 
 # 3. Select it (index "1" below = PCI 02:00.0 = the RTX 5060 Ti on the reference host):
@@ -173,9 +181,10 @@ cat /var/run/cdi/nvidia.yaml
 ```
 (`<engine>` = `scripts/detect-engine.sh`, e.g. `podman` or `docker`.)
 
-`compose.yml` (the sample you renamed) and the `make run` target default to `nvidia.com/gpu=1`. To use another
-GPU, edit the `devices:` section (compose) or the `--device` flag (make), e.g.
-`"nvidia.com/gpu=0"`, or `"nvidia.com/gpu=GPU-<uuid>"` for the most precise selector.
+The `devices:` section of both compose samples, and the `make run` target, default to
+`all`; override via `GPU_SELECTOR` (in `.env`, or `make run GPU_SELECTOR=1`) or an edit of
+`devices:` / the `--device` flag — e.g. `"nvidia.com/gpu=0"`, or
+`"nvidia.com/gpu=GPU-<uuid>"` for the most precise selector.
 
 ---
 
@@ -224,7 +233,8 @@ docker compose up -d
 
 (Under podman, `make up` runs the same thing.) The compose file
 bind-mounts `./data/{models,input,output,custom_nodes,temp,user}` into
-`/opt/ComfyUI/<same>` and passes GPU 1 via `devices: ["nvidia.com/gpu=1"]`.
+`/opt/ComfyUI/<same>` and passes all GPUs via `devices: ["nvidia.com/gpu=${GPU_SELECTOR:-all}"]`
+(narrow with `GPU_SELECTOR` in `.env`).
 The podman sample carries SELinux `:z` mount labels (needed on Fedora enforcing
 hosts); the docker sample is the same file without those labels — docker handles
 mount labels itself.
@@ -232,14 +242,14 @@ mount labels itself.
 ### Option B — make
 
 ```bash
-make run      # foreground, GPU 1, same mounts
+make run      # foreground, all GPUs by default (GPU_SELECTOR=1 to narrow)
 ```
 
 ### Option C — plain run (engine-agnostic)
 
 ```bash
 <engine> run --rm \
-  --device nvidia.com/gpu=1 \
+  --device nvidia.com/gpu=all \
   -p 8188:8188 \
   -v "$(pwd)/data/models:/opt/ComfyUI/models:z" \
   -v "$(pwd)/data/input:/opt/ComfyUI/input:z" \
@@ -273,15 +283,17 @@ etc. (create the subdirectories yourself; the empty skeletons are not created fo
 curl -fsS http://127.0.0.1:8188/ | head -5
 
 # 2. GPU really inside the container:
-<engine> run --rm --device nvidia.com/gpu=1 \
+<engine> run --rm --device nvidia.com/gpu=all \
   docker.io/nvidia/cuda:13.4.3-runtime-ubuntu24.04 \
   nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader
 
 # 3. Inside ComfyContainer, torch sees the GPU:
-<engine> run --rm --device nvidia.com/gpu=1 \
+<engine> run --rm --device nvidia.com/gpu=all \
   ghcr.io/forkineye/comfycontainer:latest \
   python3 -c 'import torch; print(torch.cuda.get_device_name(0))'
 ```
+
+(Use `GPU_SELECTOR`/a narrow selector in the above for local testing — see step 7.)
 
 ---
 
@@ -294,9 +306,9 @@ curl -fsS http://127.0.0.1:8188/ | head -5
 | Wrong GPU used (e.g. GPU 0 busy) | CDI index ≠ host CUDA index; check the mapping in step 7 and edit the selector accordingly |
 | `ls: cannot access '/opt/ComfyUI/custom_nodes': Permission denied` | SELinux shared label missing → add `:z` to host-dir mounts (default in compose/Makefile) |
 | `Failed to remove temp directory /opt/ComfyUI/temp: Device or resource busy` | Harmless — `temp` is a bind mount; ComfyUI continues |
-| `nvidia-smi` shows both GPUs | `--device nvidia.com/gpu=all` was used; use `=1` (or a UUID) instead |
+| `nvidia-smi` shows both GPUs | Default is `all` — if you want only one GPU, set `GPU_SELECTOR` (step 7) to the CDI index/UUID you want |
 | `curl: (7) Failed to connect` | Not running yet, or wrong port → check `<engine> ps` and the `8188:8188` mapping; see logs: `make logs` |
-| GPU 0 in use by another process | Don't pass `all`; select GPU 1 (the 5060 Ti) |
+| GPU 0 in use by another process (e.g. `basalt`) | Narrow the selector to the idle GPU (e.g. `GPU_SELECTOR=1` for the 5060 Ti — local testing only) |
 
 ---
 
@@ -310,7 +322,7 @@ curl -fsS http://127.0.0.1:8188/ | head -5
   `python3 main.py ... --enable-triton-backend`. See the README for when to install
   `sageattn3` / `flash-attn` and how to select `"comfy_kitchen_int8"` attention.
 
-- **Different GPU**: edit `devices:` in your `compose.yml` or the `--device` flag in the `make run` target (step 7).
+- **Different GPU**: set `GPU_SELECTOR` in `.env` (or `make run GPU_SELECTOR=1`), or edit `devices:` in your `compose.yml` / the `--device` flag in the `make run` target (step 7).
 - **Different port**: change `8188` in the `ports:` section of your `compose.yml`, the
   `EXPOSED_PORT` build arg (default 8188), and the `-p` flag in `make run`.
 - **Extra pip packages**: add `EXTRA_PIP_REQS` build arg (comma-separated pins, e.g.

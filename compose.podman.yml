@@ -3,8 +3,12 @@
 # Requires: podman >= 4 with podman-compose (or docker-compose-compatible `podman compose`).
 # Docker users: see compose.docker.yml (same file without the podman-only `:z`
 # SELinux mount labels).
-# GPU passthrough uses the CDI device selector for GPU 1 (NVIDIA RTX 5060 Ti,
-# PCI 02:00.0) instead of `all` so GPU 0 (RTX PRO 4000 Blackwell) stays free.
+# GPU passthrough uses the CDI device selector (all GPUs by default).
+# Override with GPU_SELECTOR in .env (e.g. GPU_SELECTOR=1 for the RTX 5060 Ti on a
+# host where GPU 0 is busy) — or edit devices: below. CDI index "N" is NOT the same
+# as the host CUDA index; recheck with:
+#   nvidia-smi --query-gpu=index,name,uuid --format=csv,noheader
+#   cat /var/run/cdi/nvidia.yaml
 # Requires the NVIDIA container toolkit (its /var/run/cdi/nvidia.yaml).
 # Fedora + SELinux note: the boolean `container_use_devices` must be ON
 # (`sudo setsebool -P container_use_devices on`) or devices fail with
@@ -31,11 +35,10 @@ services:
       - ./data/temp:/opt/ComfyUI/temp:z
       - ./data/user:/opt/ComfyUI/user:z
     devices:
-      # GPU index "1" = host CUDA GPU 1 (RTX 5060 Ti, PCI 02:00.0).
-      # If you add/remove GPUs, recheck the toolkit's mapping:
-      #   nvidia-smi --query-gpu=index,name,uuid --format=csv,noheader
-      #   cat /var/run/cdi/nvidia.yaml
-      - "nvidia.com/gpu=1"
+      # Default: all GPUs. For local testing on a host with a busy GPU 0
+      # (e.g. RTX PRO 4000 Blackwell in use by another process), set
+      # GPU_SELECTOR=1 in .env to target the RTX 5060 Ti only.
+      - "nvidia.com/gpu=${GPU_SELECTOR:-all}"
     environment:
       # Passthrough of optional runtime flags; defaults baked into the image.
       COMFYUI_FLAGS: ${COMFYUI_FLAGS:---listen 0.0.0.0}

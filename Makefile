@@ -4,6 +4,14 @@
 # equivalent compose.docker.yml (same content without `:z` labels). If the user
 # renamed a sample to compose.yml (the default compose filename), that is used instead.
 
+# Load local .env (gitignored) if present: overrides the defaults below.
+# Values and comments in .env are handled by make (comments skipped).
+ifeq ($(strip $(wildcard .env)),)
+  # no .env — fine, defaults apply
+else
+  include .env
+endif
+
 IMAGE_NAME ?= ghcr.io/forkineye/comfycontainer
 COMFYUI_REF ?= $(shell git ls-remote --tags https://github.com/Comfy-Org/ComfyUI.git 2>/dev/null | grep -oE 'v[0-9.]+$$' | sort -V | tail -1 || echo v0.47.0)
 INCREMENT ?= $(shell cat .release-version 2>/dev/null || echo 1)
@@ -15,6 +23,9 @@ TORCHVISION_VERSION ?= 0.29.2
 TORCH_INDEX_URL ?= https://download.pytorch.org/whl/cu134
 EXPOSED_PORT ?= 8188
 COMFYUI_FLAGS ?= --listen 0.0.0.0
+# GPU selector passed to the engine: "all" (default, all GPUs), a CDI index such as
+# "1" (local testing only, e.g. a host with a busy GPU 0), or a UUID.
+GPU_SELECTOR ?= all
 
 ENGINE := $(shell scripts/detect-engine.sh)
 ifeq ($(strip $(ENGINE)),)
@@ -52,10 +63,10 @@ build: build-latest ## Alias for build-latest
 up: $(COMPOSE_FILE) ## Start ComfyUI in the background (compose, persistent ./data mounts)
 	$(COMPOSE) up -d
 
-run: ## Run the container in the foreground (GPU 1 passthrough, SELinux :z mounts for podman)
-	@echo "GPU: nvidia.com/gpu=1 (RTX 5060 Ti). See README 'Running with GPU' — SELinux requires: sudo setsebool -P container_use_devices on"
+run: ## Run the container in the foreground (all GPUs by default; GPU_SELECTOR=<n> to narrow)
+	@echo "GPU: nvidia.com/gpu=$(GPU_SELECTOR) (default: all). See README 'Running with GPU' — SELinux requires: sudo setsebool -P container_use_devices on"
 	@echo "Using container engine: $(ENGINE)"
-	$(ENGINE) run --rm -it --device nvidia.com/gpu=1 \
+	$(ENGINE) run --rm -it --device nvidia.com/gpu=$(GPU_SELECTOR) \
 		-p $(EXPOSED_PORT):$(EXPOSED_PORT) \
 		-v "$(CURDIR)/data/models:/opt/ComfyUI/models$(SELINUX_LABEL)" \
 		-v "$(CURDIR)/data/input:/opt/ComfyUI/input$(SELINUX_LABEL)" \
