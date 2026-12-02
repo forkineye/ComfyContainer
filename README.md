@@ -54,7 +54,7 @@ Defaults baked into the image: `--listen 0.0.0.0` and `--port 8188`. Override at
 
 | Arg                     | Default                                   | Notes |
 |-------------------------|-------------------------------------------|-------|
-| `BASE_IMAGE`            | `nvidia/cuda:13.4.3-runtime-ubuntu24.04`  | Runtime base (not devel). Check Docker Hub for the latest 13.4.x. |
+| `BASE_IMAGE`            | `docker.io/nvidia/cuda:13.4.3-runtime-ubuntu24.04`  | Runtime base (not devel). Check Docker Hub for the latest 13.4.x. |
 | `COMFYUI_REF`           | `v0.47.0`                                 | ComfyUI tag to pin (`git ls-remote --tags`). |
 | `TORCH_VERSION`         | `2.15.0`                                  | cu134 wheels (`https://download.pytorch.org/whl/cu134`). |
 | `TORCHVISION_VERSION`   | `0.29.2`                                  | Pairs with torch 2.15.0. |

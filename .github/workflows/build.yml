@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           podman build \
-            --build-arg BASE_IMAGE=nvidia/cuda:13.4.3-runtime-ubuntu24.04 \
+            --build-arg BASE_IMAGE=docker.io/nvidia/cuda:13.4.3-runtime-ubuntu24.04 \
             --build-arg COMFYUI_REF="${{ steps.meta.outputs.comfyui_ref }}" \
             --build-arg TORCH_VERSION=2.15.0 \
             --build-arg TORCHVISION_VERSION=0.29.2 \

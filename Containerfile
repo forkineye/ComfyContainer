@@ -15,7 +15,7 @@
 #   EXPOSED_PORT     - port ComfyUI listens on (default 8188)
 #   EXTRA_PIP_REQS   - comma-separated extra pip requirement pins
 #
-ARG BASE_IMAGE=nvidia/cuda:13.4.3-runtime-ubuntu24.04
+ARG BASE_IMAGE=docker.io/nvidia/cuda:13.4.3-runtime-ubuntu24.04
 FROM ${BASE_IMAGE}
 
 ARG COMFYUI_REF=v0.47.0
