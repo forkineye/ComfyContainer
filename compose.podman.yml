@@ -4,9 +4,9 @@
 # Docker users: see compose.docker.yml (same file without the podman-only `:z`
 # SELinux mount labels).
 # GPU passthrough uses the CDI device selector (all GPUs by default).
-# Override with GPU_SELECTOR in .env (e.g. GPU_SELECTOR=1 for the RTX 5060 Ti on a
-# host where GPU 0 is busy) — or edit devices: below. CDI index "N" is NOT the same
-# as the host CUDA index; recheck with:
+# Override with GPU_SELECTOR in .env (e.g. GPU_SELECTOR=<index-or-uuid> to pass through
+# only one GPU) — or edit devices: below. CDI index "N" is NOT the same as the host
+# CUDA index; recheck with:
 #   nvidia-smi --query-gpu=index,name,uuid --format=csv,noheader
 #   cat /var/run/cdi/nvidia.yaml
 # Requires the NVIDIA container toolkit (its /var/run/cdi/nvidia.yaml).
@@ -35,9 +35,8 @@ services:
       - ./data/temp:/opt/ComfyUI/temp:z
       - ./data/user:/opt/ComfyUI/user:z
     devices:
-      # Default: all GPUs. For local testing on a host with a busy GPU 0
-      # (e.g. RTX PRO 4000 Blackwell in use by another process), set
-      # GPU_SELECTOR=1 in .env to target the RTX 5060 Ti only.
+      # Default: all GPUs. If a GPU on your host is already in use, set GPU_SELECTOR
+      # in .env (or pass it to compose) to pass through only the idle GPU.
       - "nvidia.com/gpu=${GPU_SELECTOR:-all}"
     environment:
       # Passthrough of optional runtime flags; defaults baked into the image.

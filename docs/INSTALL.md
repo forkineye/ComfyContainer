@@ -6,7 +6,7 @@ GPU host — from a clean Fedora/RHEL-like system to a serving ComfyUI at
 SELinux, and the ComfyContainer build/run itself.
 
 Everything is tested on **Fedora 45, x86_64, Podman 6.2.0 + podman-compose 1.6.0,
-NVIDIA driver 620.70.06, NVIDIA Container Toolkit 1.20.2** with two GPUs. Docker is
+NVIDIA driver 620.70.06, NVIDIA Container Toolkit 1.20.2** on a multi-GPU host. Docker is
 supported, too — every script and automation uses podman when it is available and
 falls back to docker otherwise (see "Container engines" and "Container engine"
 below).
@@ -80,7 +80,7 @@ in the README).
 This provides `/var/run/cdi/nvidia.yaml`, which lets podman (and docker >= 25) pass
 specific GPUs into a container via `--device nvidia.com/gpu=<selector>`.
 
-The simplest path (what the reference host did):
+The simplest path (recommended):
 
 ```bash
 # 1. Add the vendor repo (one-line repo file, official NVIDIA source)
@@ -159,12 +159,11 @@ is the right choice for a dedicated ComfyUI host — if another process is alrea
 one of your GPUs, narrow the selector instead of hand-editing flags:
 
 ```bash
-# Local testing: target only the idle GPU. On the reference host that is
-# GPU 1 (NVIDIA GeForce RTX 5060 Ti, PCI 02:00.0) — GPU 0 (RTX PRO 4000 Blackwell,
-# PCI 01:00.0) is already in use by another process (`basalt`):
-GPU_SELECTOR=1 podman compose up -d      # one-shot, no env change
-# ...or, persistently (local testing on THIS host — .env is gitignored):
-#   echo 'GPU_SELECTOR=1' > .env
+# If another process is already using a GPU on this host, pass through only the
+# idle one (one-shot — then verify with nvidia-smi inside the container):
+GPU_SELECTOR=<index-or-uuid> podman compose up -d
+# ...or, persistently (.env is gitignored):
+#   echo 'GPU_SELECTOR=<index-or-uuid>' > .env
 ```
 
 If you add/remove GPUs, or the indices look wrong, recheck the mapping:
@@ -176,13 +175,13 @@ nvidia-smi --query-gpu=index,name,uuid --format=csv,noheader
 # 2. Check which CDI name maps to it (CDI index N is NOT the same as host CUDA index):
 cat /var/run/cdi/nvidia.yaml
 
-# 3. Select it (index "1" below = PCI 02:00.0 = the RTX 5060 Ti on the reference host):
-<engine> run --rm --device nvidia.com/gpu=1 <image> nvidia-smi
+# 3. Select it (replace INDEX with the CDI index for the GPU you want):
+<engine> run --rm --device nvidia.com/gpu=INDEX <image> nvidia-smi
 ```
 (`<engine>` = `scripts/detect-engine.sh`, e.g. `podman` or `docker`.)
 
 The `devices:` section of both compose samples, and the `make run` target, default to
-`all`; override via `GPU_SELECTOR` (in `.env`, or `make run GPU_SELECTOR=1`) or an edit of
+`all`; override via `GPU_SELECTOR` (in `.env`, or `make run GPU_SELECTOR=INDEX`) or an edit of
 `devices:` / the `--device` flag — e.g. `"nvidia.com/gpu=0"`, or
 `"nvidia.com/gpu=GPU-<uuid>"` for the most precise selector.
 
@@ -242,7 +241,7 @@ mount labels itself.
 ### Option B — make
 
 ```bash
-make run      # foreground, all GPUs by default (GPU_SELECTOR=1 to narrow)
+make run      # foreground, all GPUs by default (GPU_SELECTOR=INDEX to narrow)
 ```
 
 ### Option C — plain run (engine-agnostic)
@@ -303,12 +302,12 @@ curl -fsS http://127.0.0.1:8188/ | head -5
 |---------|-------------|
 | `Failed to initialize NVML: Insufficient Permissions` in the container | SELinux boolean off → `sudo setsebool -P container_use_devices on` |
 | `unresolvable CDI devices nvidia.com/gpu=...` | NVIDIA Container Toolkit missing/not generated → install it (step 4); check `/var/run/cdi/nvidia.yaml` exists |
-| Wrong GPU used (e.g. GPU 0 busy) | CDI index ≠ host CUDA index; check the mapping in step 7 and edit the selector accordingly |
+| Wrong GPU used (e.g. a GPU that is busy) | CDI index ≠ host CUDA index; check the mapping in step 7 and edit the selector accordingly |
 | `ls: cannot access '/opt/ComfyUI/custom_nodes': Permission denied` | SELinux shared label missing → add `:z` to host-dir mounts (default in compose/Makefile) |
 | `Failed to remove temp directory /opt/ComfyUI/temp: Device or resource busy` | Harmless — `temp` is a bind mount; ComfyUI continues |
 | `nvidia-smi` shows both GPUs | Default is `all` — if you want only one GPU, set `GPU_SELECTOR` (step 7) to the CDI index/UUID you want |
 | `curl: (7) Failed to connect` | Not running yet, or wrong port → check `<engine> ps` and the `8188:8188` mapping; see logs: `make logs` |
-| GPU 0 in use by another process (e.g. `basalt`) | Narrow the selector to the idle GPU (e.g. `GPU_SELECTOR=1` for the 5060 Ti — local testing only) |
+| GPU in use by another process (e.g. another container/workload) | Narrow the selector to the idle GPU: `GPU_SELECTOR=<index-or-uuid>` (step 7) |
 
 ---
 
@@ -322,7 +321,7 @@ curl -fsS http://127.0.0.1:8188/ | head -5
   `python3 main.py ... --enable-triton-backend`. See the README for when to install
   `sageattn3` / `flash-attn` and how to select `"comfy_kitchen_int8"` attention.
 
-- **Different GPU**: set `GPU_SELECTOR` in `.env` (or `make run GPU_SELECTOR=1`), or edit `devices:` in your `compose.yml` / the `--device` flag in the `make run` target (step 7).
+- **Different GPU**: set `GPU_SELECTOR` in `.env` (or `make run GPU_SELECTOR=INDEX`), or edit `devices:` in your `compose.yml` / the `--device` flag in the `make run` target (step 7).
 - **Different port**: change `8188` in the `ports:` section of your `compose.yml`, the
   `EXPOSED_PORT` build arg (default 8188), and the `-p` flag in `make run`.
 - **Extra pip packages**: add `EXTRA_PIP_REQS` build arg (comma-separated pins, e.g.

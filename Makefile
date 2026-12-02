@@ -23,8 +23,8 @@ TORCHVISION_VERSION ?= 0.29.2
 TORCH_INDEX_URL ?= https://download.pytorch.org/whl/cu134
 EXPOSED_PORT ?= 8188
 COMFYUI_FLAGS ?= --listen 0.0.0.0
-# GPU selector passed to the engine: "all" (default, all GPUs), a CDI index such as
-# "1" (local testing only, e.g. a host with a busy GPU 0), or a UUID.
+# GPU selector passed to the engine: "all" (default), a CDI index such as "1", or a UUID.
+# Narrow it if another process is already using the other GPUs on your host.
 GPU_SELECTOR ?= all
 
 ENGINE := $(shell scripts/detect-engine.sh)

@@ -172,10 +172,9 @@ otherwise.
 - **Host paths**: `./data/{models,input,output,custom_nodes,temp,user}` (created on first
   run; edit your `compose.yml` to change). SELinux-safe `:z` labels are applied automatically
   (podman only; stripped automatically for docker).
-- **GPU**: all GPUs by default (`nvidia.com/gpu=all`). For local testing on a host
-  where another process is already using a GPU (e.g. GPU 0 RTX PRO 4000 Blackwell),
-  set `GPU_SELECTOR=1` in `.env` or pass `GPU_SELECTOR=1` to `make run`/compose to
-  target only the RTX 5060 Ti. See
+- **GPU**: all GPUs by default (`nvidia.com/gpu=all`). If a GPU on your host is
+  already in use by another process, set `GPU_SELECTOR=<index-or-uuid>` in `.env`
+  or pass it to `make run`/compose to pass through only the idle GPU — see
   [docs/INSTALL.md](docs/INSTALL.md#7-choose-the-right-gpu-very-important) for selection.
 - **SELinux**: `sudo setsebool -P container_use_devices on` is required on Fedora enforcing hosts (podman only — docker handles mounts its own way).
 - **Flags/port**: defaults `--listen 0.0.0.0 --port 8188` (build arg `COMFYUI_FLAGS` / `EXPOSED_PORT`).
