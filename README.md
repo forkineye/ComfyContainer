@@ -13,31 +13,25 @@ SELinux config, GPU selection, build & run, troubleshooting).
 
 ## Quickstart (assuming the install steps are done)
 
-No build needed once published — download and run with either compose file:
+Run the published image with either compose file — no build needed:
 
 ```bash
 # 1. Pick the sample matching your engine, and rename it to compose.yml:
 mv compose.podman.yml compose.yml    # podman (default)
 # (or: mv compose.docker.yml compose.yml  # docker)
 
-# 2. Download and run — compose.yml is the default filename
-podman compose up -d     # podman (or: docker compose up -d)
+# 2. Start — compose.yml is the default filename
+podman compose up -d                                   # podman (or: docker compose up -d)
 
-# ...then open http://localhost:8188
+# ...then open http://localhost:<EXPOSED_PORT>  (8188 by default)
 ```
 
-Or build the image first, then run:
+To build the image locally instead (for development or unpublished changes):
 
 ```bash
 make build                  # engine auto-detected: podman, else docker
-make up                     # compose, background
-# ...or: make run           # foreground
-```
 
-Once published, you can pull instead of build:
-
-```bash
-podman pull ghcr.io/forkineye/comfycontainer:latest    # or: docker pull ...
+# then run with compose as in the quickstart above
 ```
 
 ## Container engines
@@ -65,7 +59,7 @@ podman compose up -d                 # podman (or: docker compose up -d)
 ```
 
 Use `scripts/detect-engine.sh` to print the detected engine, and
-`make check-compose` to validate the compose file for the active engine.
+`podman compose config >/dev/null` (or `docker compose config`) to validate the compose file.
 
 ## Compute backends & attention paths
 
@@ -128,7 +122,7 @@ Both are selected at launch; the attention layer is the one users usually care a
 - You want to A/B the kernel selection for quantized paths.
 
 ```bash
-python3 main.py --listen 0.0.0.0 --port 8188 --enable-triton-backend
+python3 main.py --port 8188 --enable-triton-backend
 ```
 
 Benchmark the same workflow before/after, then revert if there is no benefit.
@@ -153,7 +147,7 @@ Containerfile              # engine-agnostic build
 compose.podman.yml                # podman sample (:z SELinux labels)
 compose.docker.yml         # docker sample (same, without :z labels)
 compose.yml                  # local, gitignored — rename of the sample you want
-Makefile                   # build/run/push convenience (engine-detected)
+Makefile                   # build/push convenience (engine-detected)
 scripts/detect-engine.sh   # engine detection helper (podman > docker)
 docs/INSTALL.md            # FULL installation guide (start here)
 README.md                  # this file
@@ -163,9 +157,7 @@ README.md                  # this file
 `compose.podman.yml` and `compose.docker.yml` are committed sample compose files
 for podman and docker respectively. Pick the one matching your engine and
 rename it to `compose.yml` (gitignored) — plain `podman compose up -d` /
-`docker compose up -d` then work with no `-f` flag. `make` uses your local
-`compose.yml` when present, and falls back to the engine-specific sample
-otherwise.
+`docker compose up -d` then work with no `-f` flag.
 
 ## Shortcuts
 
@@ -174,21 +166,22 @@ otherwise.
   (podman only; stripped automatically for docker).
 - **GPU**: all GPUs by default (`nvidia.com/gpu=all`). If a GPU on your host is
   already in use by another process, set `GPU_SELECTOR=<index-or-uuid>` in `.env`
-  or pass it to `make run`/compose to pass through only the idle GPU — see
+  or pass it to compose to pass through only the idle GPU — see
   [docs/INSTALL.md](docs/INSTALL.md#7-choose-the-right-gpu-very-important) for selection.
 - **SELinux**: `sudo setsebool -P container_use_devices on` is required on Fedora enforcing hosts (podman only — docker handles mounts its own way).
-- **Flags/port**: defaults `--listen 0.0.0.0 --port 8188` (build arg `COMFYUI_FLAGS` / `EXPOSED_PORT`).
+- **Flags/port**: the port defaults to `8188` (`EXPOSED_PORT`). The image ships no flags for `main.py` — the sample compose files pass `--enable-manager` at runtime (the manager can download and install custom nodes). Set `COMFYUI_FLAGS=` (empty) in `.env` to keep the manager disabled.
+- **Security**: the container binds `0.0.0.0` with **no authentication**. Run this container only on a **trusted local network** — never expose it to the internet or an untrusted network. The ComfyUI-Manager is enabled by the compose samples by default (not baked into the image) and can download and install custom nodes over the network — set `COMFYUI_FLAGS=` (empty) in `.env` to disable it unless you want that.
 
 ## Build args
 
 | Arg | Default | Notes |
 |-----|---------|-------|
 | `BASE_IMAGE` | `docker.io/nvidia/cuda:13.4.3-runtime-ubuntu24.04` | Runtime base (not devel). |
-| `COMFYUI_REF` | `v0.47.0` | ComfyUI tag to pin. |
+| `COMFYUI_REF` | *(resolved)* | ComfyUI tag to build. No pinned default — the Makefile and CI resolve the latest release automatically; a bare build fails if it is not passed. |
 | `TORCH_VERSION` | `2.15.0` | cu134 wheels. |
 | `TORCHVISION_VERSION` | `0.29.2` | Pairs with torch 2.15.0. |
 | `TORCH_INDEX_URL` | `https://download.pytorch.org/whl/cu134` | |
-| `COMFYUI_FLAGS` | `--listen 0.0.0.0` | Passed to `main.py`. |
+| `COMFYUI_FLAGS` | *(empty)* | Extra flags for `main.py`. The image bakes no flags — the compose samples pass `--enable-manager` at runtime; set empty in `.env` to keep the manager disabled. |
 | `EXPOSED_PORT` | `8188` | |
 | `EXTRA_PIP_REQS` | *(empty)* | Comma-separated extra pip pins. |
 

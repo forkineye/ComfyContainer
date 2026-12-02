@@ -12,16 +12,8 @@
 services:
   comfyui:
     image: ghcr.io/forkineye/comfycontainer:latest
-    build:
-      context: .
-      dockerfile: Containerfile
-      # Uncomment to override build args (defaults baked in Containerfile):
-      # args:
-      #   COMFYUI_REF: v0.47.0
-      #   TORCH_VERSION: 2.15.0
-      #   EXPOSED_PORT: 8188
     ports:
-      - "8188:8188"
+      - "${EXPOSED_PORT:-8188}:${EXPOSED_PORT:-8188}"
     volumes:
       - ./data/models:/opt/ComfyUI/models
       - ./data/input:/opt/ComfyUI/input
@@ -34,8 +26,10 @@ services:
       # in .env (or pass it to compose) to pass through only the idle GPU.
       - "nvidia.com/gpu=${GPU_SELECTOR:-all}"
     environment:
-      # Passthrough of optional runtime flags; defaults baked into the image.
-      COMFYUI_FLAGS: ${COMFYUI_FLAGS:---listen 0.0.0.0}
+      # Runtime flags. The image itself bakes no flags; this sample passes
+      # --enable-manager at runtime, enabling the manager. Set COMFYUI_FLAGS to an
+      # empty value to keep it disabled.
+      COMFYUI_FLAGS: ${COMFYUI_FLAGS---enable-manager}
       EXPOSED_PORT: ${EXPOSED_PORT:-8188}
     restart: unless-stopped
     shm_size: 1g

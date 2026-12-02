@@ -2,7 +2,8 @@
 
 This guide walks a human through everything needed to run the ComfyUI container on a
 GPU host — from a clean Fedora/RHEL-like system to a serving ComfyUI at
-`http://localhost:8188`. It covers the host GPU tooling, the NVIDIA Container Toolkit,
+`http://localhost:<EXPOSED_PORT>` (8188 by default — the configured
+`EXPOSED_PORT` if you changed it). It covers the host GPU tooling, the NVIDIA Container Toolkit,
 SELinux, and the ComfyContainer build/run itself.
 
 Everything is tested on **Fedora 45, x86_64, Podman 6.2.0 + podman-compose 1.6.0,
@@ -132,23 +133,21 @@ drops SELinux separation for that container — avoid it when the boolean is ava
 
 ---
 
-## 6. Get the ComfyContainer source
+## 6. Get the image
 
-The source lives in this repository (published as
-`ghcr.io/forkineye/comfycontainer` once the upstream repo exists — the repo is not
-published yet at document time). For local development:
+The recommended path is to use the published image — no source checkout or build needed:
 
 ```bash
-# clone or copy the project, then:
-cd ComfyContainer
+# Pick the sample compose file matching your engine and rename it to compose.yml:
+#   podman (default)          docker
+#   mv compose.podman.yml compose.yml   mv compose.docker.yml compose.yml
+# (compose.yml is gitignored — plain `podman compose up -d` / `docker compose up -d` works;
+#  make sure the image is present first: `podman compose pull`. The samples carry no
+#  `build:` section — building is the Makefile's job; a missing image here fails, not builds)
 ```
 
-Alternatively, once published, pull the image directly (engine-agnostic):
-
-```bash
-make pull   # = "<engine> pull ghcr.io/forkineye/comfycontainer:latest"
-# and skip step 7/8 (build)
-```
+If you only have the image locally (not from a registry), or you are developing the
+image itself, follow the build path in step 8 instead.
 
 ---
 
@@ -180,30 +179,32 @@ cat /var/run/cdi/nvidia.yaml
 ```
 (`<engine>` = `scripts/detect-engine.sh`, e.g. `podman` or `docker`.)
 
-The `devices:` section of both compose samples, and the `make run` target, default to
-`all`; override via `GPU_SELECTOR` (in `.env`, or `make run GPU_SELECTOR=INDEX`) or an edit of
-`devices:` / the `--device` flag — e.g. `"nvidia.com/gpu=0"`, or
-`"nvidia.com/gpu=GPU-<uuid>"` for the most precise selector.
+The `devices:` section of both compose samples defaults to
+`all`; override via `GPU_SELECTOR` (in `.env`) or an edit of `devices:` — e.g.
+`"nvidia.com/gpu=0"`, or `"nvidia.com/gpu=GPU-<uuid>"` for the most precise selector.
 
 ---
 
-## 8. Build the image
+## 8. Build the image (optional — development only)
+
+Skip this for normal installs — use the published image from step 6. Build from scratch
+only if you are developing the image or want different pinned defaults:
 
 ```bash
 cd ComfyContainer
 make build   # or: <engine> build ... — engine is auto-detected
 ```
 
-This runs `<engine> build` with the pinned defaults from `Containerfile`:
+This runs `<engine> build` with the defaults from `Containerfile` (`COMFYUI_REF` is not pinned — it resolves to the latest release, or fails):
 
 | Build arg | Default |
 |-----------|---------|
 | `BASE_IMAGE` | `docker.io/nvidia/cuda:13.4.3-runtime-ubuntu24.04` |
-| `COMFYUI_REF` | `v0.47.0` |
+| `COMFYUI_REF` | *(latest release — not pinned)* |
 | `TORCH_VERSION` | `2.15.0` |
 | `TORCHVISION_VERSION` | `0.29.2` |
 | `TORCH_INDEX_URL` | `https://download.pytorch.org/whl/cu134` |
-| `COMFYUI_FLAGS` | `--listen 0.0.0.0` |
+| `COMFYUI_FLAGS` | *(empty)* | Extra flags for `main.py`. The image bakes no flags — the compose samples pass `--enable-manager` at runtime; set empty in `.env` to keep the manager disabled. |
 | `EXPOSED_PORT` | `8188` |
 | `EXTRA_PIP_REQS` | *(empty)* — comma-separated extra pip pins |
 
@@ -211,11 +212,16 @@ Use `<engine> build ... --build-arg <NAME>=<value>` directly, or edit the defaul
 want to change any of them. The build needs **no GPU** — it only needs network access
 to the PyTorch wheel index and GitHub.
 
+**Security note.** The container binds `0.0.0.0` (all interfaces) with **no
+authentication**. Run the container only on a **trusted local network** — never
+expose it to the internet or an untrusted network. The ComfyUI-Manager is installed
+in the image (not enabled by the image itself) — the sample compose files pass
+`--enable-manager` at runtime, which lets it download and install custom nodes over
+the network — set `COMFYUI_FLAGS=` (empty) in `.env` to keep it disabled.
+
 ---
 
-## 9. Run it
-
-### Option A — compose (recommended, no make needed)
+## 9. Run it (compose only — no make)
 
 Both sample compose files are committed — rename the one matching your
 engine to `compose.yml` (gitignored), then use the default filename:
@@ -230,7 +236,7 @@ mv compose.docker.yml compose.yml
 docker compose up -d
 ```
 
-(Under podman, `make up` runs the same thing.) The compose file
+The compose file
 bind-mounts `./data/{models,input,output,custom_nodes,temp,user}` into
 `/opt/ComfyUI/<same>` and passes all GPUs via `devices: ["nvidia.com/gpu=${GPU_SELECTOR:-all}"]`
 (narrow with `GPU_SELECTOR` in `.env`).
@@ -238,38 +244,18 @@ The podman sample carries SELinux `:z` mount labels (needed on Fedora enforcing
 hosts); the docker sample is the same file without those labels — docker handles
 mount labels itself.
 
-### Option B — make
+Runtime flags are passed via the `COMFYUI_FLAGS` environment variable, which
+overrides the image's baked default (none — the image bakes no flags). The sample
+compose files pass `--enable-manager` by default — the manager is enabled out of
+the box. To keep the manager disabled, set `COMFYUI_FLAGS=` (empty) in `.env` —
+compose then passes the empty value through and it wins over the image default.
 
-```bash
-make run      # foreground, all GPUs by default (GPU_SELECTOR=INDEX to narrow)
-```
-
-### Option C — plain run (engine-agnostic)
-
-```bash
-<engine> run --rm \
-  --device nvidia.com/gpu=all \
-  -p 8188:8188 \
-  -v "$(pwd)/data/models:/opt/ComfyUI/models:z" \
-  -v "$(pwd)/data/input:/opt/ComfyUI/input:z" \
-  -v "$(pwd)/data/output:/opt/ComfyUI/output:z" \
-  -v "$(pwd)/data/custom_nodes:/opt/ComfyUI/custom_nodes:z" \
-  -v "$(pwd)/data/temp:/opt/ComfyUI/temp:z" \
-  -v "$(pwd)/data/user:/opt/ComfyUI/user:z" \
-  --shm-size 1g \
-  ghcr.io/forkineye/comfycontainer:latest
-```
-
-The `:z` SELinux labels are podman-only; for docker, drop the `:z` suffix from each
-`-v` flag (docker manages mount labels itself). `make run` handles this
-automatically.
-
-Then open **http://localhost:8188**.
+Then open **http://localhost:<EXPOSED_PORT>** (8188 by default).
 
 ### Persistence
 
 All runtime state lives under `./data/` on the host (bind-mounted). Change the paths by
-editing your `compose.yml` (or the `-v` flags in the `make run` target). Put your models into
+editing your `compose.yml`. Put your models into
 `./data/models` — ComfyUI expects `models/checkpoints/`, `models/loras/`, `models/vae/`
 etc. (create the subdirectories yourself; the empty skeletons are not created for you).
 
@@ -279,7 +265,7 @@ etc. (create the subdirectories yourself; the empty skeletons are not created fo
 
 ```bash
 # 1. Services serving...
-curl -fsS http://127.0.0.1:8188/ | head -5
+curl -fsS http://127.0.0.1:<EXPOSED_PORT>/ | head -5  # default port: 8188
 
 # 2. GPU really inside the container:
 <engine> run --rm --device nvidia.com/gpu=all \
@@ -303,10 +289,10 @@ curl -fsS http://127.0.0.1:8188/ | head -5
 | `Failed to initialize NVML: Insufficient Permissions` in the container | SELinux boolean off → `sudo setsebool -P container_use_devices on` |
 | `unresolvable CDI devices nvidia.com/gpu=...` | NVIDIA Container Toolkit missing/not generated → install it (step 4); check `/var/run/cdi/nvidia.yaml` exists |
 | Wrong GPU used (e.g. a GPU that is busy) | CDI index ≠ host CUDA index; check the mapping in step 7 and edit the selector accordingly |
-| `ls: cannot access '/opt/ComfyUI/custom_nodes': Permission denied` | SELinux shared label missing → add `:z` to host-dir mounts (default in compose/Makefile) |
+| `ls: cannot access '/opt/ComfyUI/custom_nodes': Permission denied` | SELinux shared label missing → add `:z` to host-dir mounts (default in the podman compose sample) |
 | `Failed to remove temp directory /opt/ComfyUI/temp: Device or resource busy` | Harmless — `temp` is a bind mount; ComfyUI continues |
 | `nvidia-smi` shows both GPUs | Default is `all` — if you want only one GPU, set `GPU_SELECTOR` (step 7) to the CDI index/UUID you want |
-| `curl: (7) Failed to connect` | Not running yet, or wrong port → check `<engine> ps` and the `8188:8188` mapping; see logs: `make logs` |
+| `curl: (7) Failed to connect` | Not running yet, or wrong port → check `podman ps`/`docker ps` and the host port mapping in compose; see logs: `podman compose logs` / `docker compose logs` |
 | GPU in use by another process (e.g. another container/workload) | Narrow the selector to the idle GPU: `GPU_SELECTOR=<index-or-uuid>` (step 7) |
 
 ---
@@ -321,9 +307,9 @@ curl -fsS http://127.0.0.1:8188/ | head -5
   `python3 main.py ... --enable-triton-backend`. See the README for when to install
   `sageattn3` / `flash-attn` and how to select `"comfy_kitchen_int8"` attention.
 
-- **Different GPU**: set `GPU_SELECTOR` in `.env` (or `make run GPU_SELECTOR=INDEX`), or edit `devices:` in your `compose.yml` / the `--device` flag in the `make run` target (step 7).
-- **Different port**: change `8188` in the `ports:` section of your `compose.yml`, the
-  `EXPOSED_PORT` build arg (default 8188), and the `-p` flag in `make run`.
+- **Different GPU**: set `GPU_SELECTOR` in `.env`, or edit `devices:` in your `compose.yml` (step 7).
+- **Different port**: set `EXPOSED_PORT` in `.env` — the published host port and the container's listen port follow it. To bake a different default
+  into the image, also pass `--build-arg EXPOSED_PORT=<n>`.
 - **Extra pip packages**: add `EXTRA_PIP_REQS` build arg (comma-separated pins, e.g.
   `EXTRA_PIP_REQS=some-pkg==1.2.3`) or bake them into the `Containerfile`.
 - **`.env`**: copy `.env.example` to `.env` and adjust (`.env` is gitignored).

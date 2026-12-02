@@ -60,7 +60,6 @@ jobs:
             --build-arg TORCH_VERSION=2.15.0 \
             --build-arg TORCHVISION_VERSION=0.29.2 \
             --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu134 \
-            --build-arg COMFYUI_FLAGS="--listen 0.0.0.0" \
             --build-arg EXPOSED_PORT=8188 \
             -t ghcr.io/${{ github.repository_owner }}/comfycontainer:latest \
             -t ghcr.io/${{ github.repository_owner }}/comfycontainer:${{ steps.meta.outputs.image_tag }} \
