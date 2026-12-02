@@ -263,11 +263,13 @@ podman run --rm --device nvidia.com/gpu=1 \
 
 ## 12. Optional: per-host overrides
 
-- **Compute backend**: the image runs the **cuda** backend with **triton disabled**
-  (the safe default — see the "Compute backends" section of
-  [README.md](../README.md#compute-backends-which-one-to-use-and-why)). Enable triton
-  only if you run quantized/weight-only paths and measure a win:
-  `python3 main.py ... --enable-triton-backend`.
+- **Attention & kernel backends**: the image runs the **default PyTorch SDPA attention**
+  (with FLASH→CUDNN→EFFICIENT→MATH priority) and the **cuda** kernel backend (triton
+  disabled — see the "Compute backends & attention paths" section of
+  [README.md](../README.md#compute-backends--attention-paths)). Enable triton only for
+  quantized/weight-only paths and only after measuring a win:
+  `python3 main.py ... --enable-triton-backend`. See the README for when to install
+  `sageattn3` / `flash-attn` and how to select `"comfy_kitchen_int8"` attention.
 
 - **Different GPU**: edit `devices:` in `compose.yml` or `--device` in the `make run` target (step 7).
 - **Different port**: change `8188` in the `ports:` section of `compose.yml`, the
