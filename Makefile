@@ -32,15 +32,16 @@ build-latest: ## Build the local image tagged :latest (+ <comfyui>-<increment>)
 
 build: build-latest ## Alias for build-latest
 
-run: ## Run the container in the foreground (GPU passthrough)
-	podman run --rm -it --device nvidia.com/gpu=all \
+run: ## Run the container in the foreground (GPU 1 passthrough, SELinux :z mounts)
+	@echo "GPU: nvidia.com/gpu=1 (RTX 5060 Ti). See README 'Running with GPU' — SELinux requires: sudo setsebool -P container_use_devices on"
+	podman run --rm -it --device nvidia.com/gpu=1 \
 		-p $(EXPOSED_PORT):$(EXPOSED_PORT) \
-		-v "$(CURDIR)/data/models:/opt/ComfyUI/models" \
-		-v "$(CURDIR)/data/input:/opt/ComfyUI/input" \
-		-v "$(CURDIR)/data/output:/opt/ComfyUI/output" \
-		-v "$(CURDIR)/data/custom_nodes:/opt/ComfyUI/custom_nodes" \
-		-v "$(CURDIR)/data/temp:/opt/ComfyUI/temp" \
-		-v "$(CURDIR)/data/user:/opt/ComfyUI/user" \
+		-v "$(CURDIR)/data/models:/opt/ComfyUI/models:z" \
+		-v "$(CURDIR)/data/input:/opt/ComfyUI/input:z" \
+		-v "$(CURDIR)/data/output:/opt/ComfyUI/output:z" \
+		-v "$(CURDIR)/data/custom_nodes:/opt/ComfyUI/custom_nodes:z" \
+		-v "$(CURDIR)/data/temp:/opt/ComfyUI/temp:z" \
+		-v "$(CURDIR)/data/user:/opt/ComfyUI/user:z" \
 		--shm-size 1g \
 		$(IMAGE_NAME):latest
 

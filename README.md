@@ -28,7 +28,9 @@ podman pull ghcr.io/forkineye/comfycontainer:latest
 ### Host setup
 
 - **Podman** with the `podman-compose` provider (`/usr/bin/podman-compose`).
-- **NVIDIA GPU on the host** with the NVIDIA container toolkit configured for podman (`podman run --device nvidia.com/gpu=all ...`). No Docker required.
+- **NVIDIA GPU on the host** with the **NVIDIA Container Toolkit** installed
+  (provides `/var/run/cdi/nvidia.yaml`; see "Running with GPU" below).
+- No Docker required.
 - Host paths `./data/{models,input,output,custom_nodes,temp,user}` are created by compose on first run and bind-mounted into the container. Put your models into `./data/models` (ComfyUI expects `models/checkpoints`, etc.).
 
 ### Persistence
@@ -62,6 +64,35 @@ Defaults baked into the image: `--listen 0.0.0.0` and `--port 8188`. Override at
 | `COMFYUI_FLAGS`         | `--listen 0.0.0.0`                        | Passed to `main.py`. |
 | `EXPOSED_PORT`          | `8188`                                    | |
 | `EXTRA_PIP_REQS`        | *(empty)*                                 | Comma-separated extra pip pins, e.g. `some-pkg==1.2.3`. |
+
+## Running with GPU
+
+The default target is **GPU 1, NVIDIA GeForce RTX 5060 Ti** (SM120, PCI 02:00.0),
+leaving GPU 0 (RTX PRO 4000 Blackwell, PCI 01:00.0) free — e.g. if another
+process is already using it (`basalt`).
+
+```bash
+# GPU 1 (RTX 5060 Ti) only — compose.yml / Makefile default:
+podman run --rm --device nvidia.com/gpu=1 -p 8188:8188 ...
+# or:
+podman compose up -d
+
+# GPU selection mapping (recheck after adding/removing GPUs):
+nvidia-smi --query-gpu=index,name,uuid --format=csv,noheader
+cat /var/run/cdi/nvidia.yaml
+```
+
+**Fedora + SELinux (enforcing):** inside the container the devices fail with
+`Failed to initialize NVML: Insufficient Permissions` unless the
+`container_use_devices` boolean is ON:
+
+```bash
+sudo setsebool -P container_use_devices on
+```
+
+(Without it, `--device nvidia.com/gpu=...` mounts libraries but device nodes stay
+unaccessible. The `:z` suffix on data-dir mounts handles normal host-file SELinux
+labels; it is already applied in `compose.yml` and the `make run` target.)
 
 ## Blackwell notes
 
