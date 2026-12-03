@@ -22,6 +22,9 @@
 ARG BASE_IMAGE=docker.io/nvidia/cuda:13.4.3-runtime-ubuntu24.04
 FROM ${BASE_IMAGE}
 
+# Bash for RUN so pipes fail the build (no pipefail in dash).
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
 ARG COMFYUI_REF=""
 ARG TORCH_VERSION=2.15.0
 ARG TORCHVISION_VERSION=0.29.2
@@ -40,6 +43,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     EXPOSED_PORT=${EXPOSED_PORT}
 
 # --- System packages: python3 (3.12 on ubuntu24.04), pip, git (shallow clone) ---
+# hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         python3 \
@@ -88,6 +92,7 @@ COPY extensions/server-model-download/ /opt/ComfyUI/baked_custom_nodes/server-mo
 COPY extensions/server-model-download/extra_model_paths.yaml /opt/ComfyUI/extra_model_paths.yaml
 
 # --- Optional extra pip requirements (extensibility hook) ---
+# hadolint ignore=DL3013,SC2046
 RUN if [ -n "${EXTRA_PIP_REQS}" ]; then \
         python3 -m pip install --no-cache-dir $(echo "${EXTRA_PIP_REQS}" | tr ',' ' '); \
     fi
@@ -104,6 +109,7 @@ WORKDIR /opt/ComfyUI
 
 EXPOSE ${EXPOSED_PORT}
 
+# hadolint ignore=DL3025
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD curl -fsS "http://127.0.0.1:${EXPOSED_PORT}/" >/dev/null || exit 1
 

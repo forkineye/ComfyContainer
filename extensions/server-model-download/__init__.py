@@ -17,8 +17,6 @@ from urllib.parse import urlparse
 
 import requests
 
-from server import PromptServer
-
 WEB_DIRECTORY = "./js"
 # No nodes to register — the extension is routes + JS only. An explicit empty
 # dict (rather than omitting it) keeps the loader from logging a failed import.
@@ -128,7 +126,92 @@ def _download_job(job_id, url, target_dir, name, directory_name, pid):
             _ACTIVE.discard((directory_name, name))
 
 
+def _start_job(job_id, url, target_dir, name, directory_name):
+    threading.Thread(
+        target=_download_job,
+        args=(job_id, url, target_dir, name, directory_name, os.getpid()),
+        daemon=True,
+    ).start()
+
+
+def _handle_download(body):
+    """Route logic, kept free of aiohttp so it can be tested without a server.
+
+    Returns (status_code, payload_dict).
+    """
+    url = _valid_url(body.get("url"))
+    name = _valid_name(body.get("name"))
+    directory = _valid_directory(body.get("directory"))
+
+    if url is None:
+        return 400, {"error": "URL is not on an allowlisted host (huggingface.co, civitai.com, civitai.red)"}
+    if name is None:
+        return 400, {"error": "name must be a plain basename with an allowed extension (.safetensors, .sft, .ckpt, .pth, .pt)"}
+    if directory is None:
+        return 400, {"error": "directory is not a known model folder"}
+
+    directory_name, paths = directory
+
+    for path in paths:
+        if os.path.exists(os.path.join(path, name)):
+            return 409, {"error": f"{name} already exists in models/{directory_name}/"}
+
+    target_dir = paths[0]
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+    except OSError as exc:
+        return 500, {"error": f"cannot create models/{directory_name}: {exc}"}
+
+    _prune_jobs(time.time())
+    job_id = uuid.uuid4().hex[:12]
+    key = (directory_name, name)
+    with _JOBS_LOCK:
+        if key in _ACTIVE:
+            return 409, {"error": f"{name} is already being downloaded"}
+        downloading = sum(1 for job in _JOBS.values() if job["status"] == "downloading")
+        if downloading >= MAX_CONCURRENT:
+            return 429, {"error": "too many concurrent downloads"}
+        _ACTIVE.add(key)
+        _JOBS[job_id] = {
+            "status": "downloading",
+            "received": 0,
+            "total": None,
+            "error": None,
+            "created": time.time(),
+        }
+
+    try:
+        _start_job(job_id, url, target_dir, name, directory_name)
+    except Exception as exc:
+        with _JOBS_LOCK:
+            _ACTIVE.discard(key)
+            _JOBS.pop(job_id, None)
+        return 500, {"error": f"cannot start download: {exc}"}
+
+    return 200, {"job_id": job_id}
+
+
+def _handle_status(job_id):
+    """Returns (status_code, payload_dict)."""
+    job = _JOBS.get(job_id)
+    if job is None:
+        return 404, {"status": "failed", "error": "unknown job"}
+    return 200, {
+        "status": job["status"],
+        "received_bytes": job["received"],
+        "total_bytes": job["total"],
+        "error": job["error"],
+    }
+
+
 def _register_routes():
+    try:
+        from server import PromptServer
+    except ModuleNotFoundError as exc:
+        if exc.name != "server":
+            raise
+        LOGGER.warning("server-model-download: server module unavailable; routes not registered")
+        return
     server = getattr(PromptServer, "instance", None)
     if server is None:
         LOGGER.warning("server-model-download: PromptServer not ready yet; routes not registered")
@@ -143,68 +226,19 @@ def _register_routes():
         except Exception:
             body = {}
 
-        url = _valid_url(body.get("url"))
-        name = _valid_name(body.get("name"))
-        directory = _valid_directory(body.get("directory"))
-
-        if url is None:
-            return web.json_response({"error": "URL is not on an allowlisted host (huggingface.co, civitai.com, civitai.red)"}, status=400)
-        if name is None:
-            return web.json_response({"error": "name must be a plain basename with an allowed extension (.safetensors, .sft, .ckpt, .pth, .pt)"}, status=400)
-        if directory is None:
-            return web.json_response({"error": "directory is not a known model folder"}, status=400)
-
-        directory_name, paths = directory
-
-        for path in paths:
-            if os.path.exists(os.path.join(path, name)):
-                return web.json_response({"error": f"{name} already exists in models/{directory_name}/"}, status=409)
-
-        target_dir = paths[0]
-        try:
-            os.makedirs(target_dir, exist_ok=True)
-        except OSError as exc:
-            return web.json_response({"error": f"cannot create models/{directory_name}: {exc}"}, status=500)
-
-        _prune_jobs(time.time())
-        job_id = uuid.uuid4().hex[:12]
-        key = (directory_name, name)
-        with _JOBS_LOCK:
-            if key in _ACTIVE:
-                return web.json_response({"error": f"{name} is already being downloaded"}, status=409)
-            downloading = sum(1 for job in _JOBS.values() if job["status"] == "downloading")
-            if downloading >= MAX_CONCURRENT:
-                return web.json_response({"error": "too many concurrent downloads"}, status=429)
-            _ACTIVE.add(key)
-            _JOBS[job_id] = {
-                "status": "downloading",
-                "received": 0,
-                "total": None,
-                "error": None,
-                "created": time.time(),
-            }
-
-        threading.Thread(
-            target=_download_job,
-            args=(job_id, url, target_dir, name, directory_name, os.getpid()),
-            daemon=True,
-        ).start()
-
-        return web.json_response({"job_id": job_id})
+        status, payload = _handle_download(body)
+        if status == 200:
+            return web.json_response(payload)
+        return web.json_response(payload, status=status)
 
     @server.routes.get("/server_model_download/status/{job_id}")
     async def status(request):
         from aiohttp import web
 
-        job = _JOBS.get(request.match_info["job_id"])
-        if job is None:
-            return web.json_response({"status": "failed", "error": "unknown job"}, status=404)
-        return web.json_response({
-            "status": job["status"],
-            "received_bytes": job["received"],
-            "total_bytes": job["total"],
-            "error": job["error"],
-        })
+        status_code, payload = _handle_status(request.match_info["job_id"])
+        if status_code == 200:
+            return web.json_response(payload)
+        return web.json_response(payload, status=status_code)
 
 
 _register_routes()

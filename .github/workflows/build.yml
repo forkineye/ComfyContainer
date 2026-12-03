@@ -12,9 +12,40 @@ permissions:
   id-token: write
 
 jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extension unit tests
+        run: |
+          python3 -m pip install --quiet requests
+          python3 -m unittest discover -s tests -v
+
+      - name: detect-engine shell tests
+        run: sh tests/test_detect-engine.sh
+
+      - name: Validate compose samples
+        run: |
+          set -euo pipefail
+          docker compose -f compose.podman.yml config >/dev/null
+          docker compose -f compose.docker.yml config >/dev/null
+
+      - name: Makefile smoke check
+        run: |
+          set -euo pipefail
+          make -n build-latest >/dev/null
+          make -n build-latest COMFYUI_FLAGS="--enable-manager" >/dev/null
+
+      - name: Hadolint
+        run: docker run --rm -i docker.io/hadolint/hadolint < Containerfile
+
   build:
     name: Build + push to ghcr.io
     runs-on: ubuntu-latest
+    needs: test
     steps:
       - name: Checkout
         uses: actions/checkout@v4

@@ -200,7 +200,3 @@ rename it to `compose.yml` (gitignored) — plain `podman compose up -d` /
 - `main` branch builds tag `latest` + the computed `<comfyui>-<increment>`.
 - Release tags (`v*`) additionally push that exact tag.
 
-## Safety
-
-**No remote pushes (git push, `gh repo create`, ghcr.io) happen without explicit user
-approval.** Local files, local builds, and local commits are fine.

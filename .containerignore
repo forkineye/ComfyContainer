@@ -13,5 +13,6 @@ compose.podman.yml
 compose.docker.yml
 .containerignore
 scripts
+tests
 __pycache__
 *.pyc

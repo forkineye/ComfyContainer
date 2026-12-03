@@ -43,6 +43,18 @@ before changing the image defaults, flags, or networking.
 
 ## Testing
 
+- Extension unit tests (stdlib only): `python3 -m unittest discover -s tests -v`
+  Run after touching `extensions/server-model-download/`. No ComfyUI needed —
+  the module imports `server` lazily, so plain python imports it fine.
+- Shell tests for `scripts/detect-engine.sh`: `sh tests/test_detect-engine.sh`
 - Smoke check after a change to build defaults: `make -n build-latest`
   (with and without `COMFYUI_FLAGS` set) to confirm the build arg is passed.
-  A full build needs a GPU host; that is the release gate.
+- Compose samples: `podman compose -f <sample> config >/dev/null` (same with `docker compose`)
+- Lint the Containerfile: `docker run --rm -i docker.io/hadolint/hadolint < Containerfile` (podman works too)
+- CI runs all of the above in the `test` job before any build/push; a full
+  build needs a GPU host; that is the release gate.
+
+## Safety
+
+**No remote pushes (git push, `gh repo create`, ghcr.io) happen without explicit user
+approval.** Local files, local builds, and local commits are fine.
