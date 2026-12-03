@@ -169,8 +169,8 @@ rename it to `compose.yml` (gitignored) — plain `podman compose up -d` /
   or pass it to compose to pass through only the idle GPU — see
   [docs/INSTALL.md](docs/INSTALL.md#7-choose-the-right-gpu-very-important) for selection.
 - **SELinux**: `sudo setsebool -P container_use_devices on` is required on Fedora enforcing hosts (podman only — docker handles mounts its own way).
-- **Flags/port**: the port defaults to `8188` (`EXPOSED_PORT`). The image ships no flags for `main.py` — the sample compose files pass `--enable-manager` at runtime (the manager can download and install custom nodes). Set `COMFYUI_FLAGS=` (empty) in `.env` to keep the manager disabled.
-- **Security**: the container binds `0.0.0.0` with **no authentication**. Run this container only on a **trusted local network** — never expose it to the internet or an untrusted network. The ComfyUI-Manager is enabled by the compose samples by default (not baked into the image) and can download and install custom nodes over the network — set `COMFYUI_FLAGS=` (empty) in `.env` to disable it unless you want that.
+- **Flags/port**: the port defaults to `8188` (`EXPOSED_PORT`). The image ships no flags for `main.py` — the sample compose files pass `--enable-manager --enable-manager-legacy-ui` at runtime to enable the ComfyUI-Manager (it can download and install custom nodes). Set `COMFYUI_FLAGS=` (empty) in `.env` to keep the manager disabled.
+- **Security**: the container binds `0.0.0.0` with **no authentication**. Run this container only on a **trusted local network** — never expose it to the internet or an untrusted network. The compose samples enable the ComfyUI-Manager by default (not baked into the image) — it can download and install custom nodes over the network (see **Flags/port** above to disable).
 
 ## Build args
 
@@ -181,7 +181,7 @@ rename it to `compose.yml` (gitignored) — plain `podman compose up -d` /
 | `TORCH_VERSION` | `2.15.0` | cu134 wheels. |
 | `TORCHVISION_VERSION` | `0.29.2` | Pairs with torch 2.15.0. |
 | `TORCH_INDEX_URL` | `https://download.pytorch.org/whl/cu134` | |
-| `COMFYUI_FLAGS` | *(empty)* | Extra flags for `main.py`. The image bakes no flags — the compose samples pass `--enable-manager` at runtime; set empty in `.env` to keep the manager disabled. |
+| `COMFYUI_FLAGS` | *(empty)* | Extra flags for `main.py`. The image bakes none — see **Flags/port** above. |
 | `EXPOSED_PORT` | `8188` | |
 | `EXTRA_PIP_REQS` | *(empty)* | Comma-separated extra pip pins. |
 

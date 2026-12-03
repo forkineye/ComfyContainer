@@ -13,20 +13,15 @@ before changing the image defaults, flags, or networking.
   auth knobs or make the instance publicly reachable.
 - The manager is **installed by default** (the Containerfile pip-installs
   `manager_requirements.txt`) but **not enabled by the image itself** — the image
-  bakes no flags for `main.py`. The sample compose files pass `--enable-manager`
-  at runtime (fallback in compose `.env`). Enabling the manager means it can
-  download and install custom nodes over the network — set `COMFYUI_FLAGS=`
-  (empty) in `.env` to keep it disabled. If you change this default (image or
-  compose), mention the security implication to the user.
-- **Accepted risk (not a default to fix):** the compose samples pass
-  `--enable-manager` when `COMFYUI_FLAGS` is unset. This is the intended
-  behavior, not an oversight — do not "fix" it by flipping the fallback to
-  empty without a heads-up. The escape hatch is `COMFYUI_FLAGS=` (empty) in
-  `.env`; document that in README/docs when touching the defaults.
-- If a user needs a stricter posture (e.g. LAN exposure with no installs), the
-  lever is setting `COMFYUI_FLAGS=` (empty) in `.env` — the compose fallback
-  then leaves the manager disabled. Document that in README/docs when touching
-  the defaults.
+  bakes no flags for `main.py`. The sample compose files pass
+  `--enable-manager --enable-manager-legacy-ui` at runtime (fallback in compose
+  `.env`); enabling the manager lets it download and install custom nodes over
+  the network. If you change this default (image or compose), mention the security
+  implication to the user.
+- **Accepted risk (not a default to fix):** the compose fallback enables the
+  manager when `COMFYUI_FLAGS` is unset — do not flip it empty without a
+  heads-up. The escape hatch is `COMFYUI_FLAGS=` (empty) in `.env`; document it
+  in README/docs when touching the defaults.
 
 ## Build / defaults
 
@@ -37,8 +32,8 @@ before changing the image defaults, flags, or networking.
   re-add a pinned default). The Makefile only passes `COMFYUI_FLAGS` when it
   is explicitly set (`.env` or a `make` variable); CI passes no `COMFYUI_FLAGS`.
   Do not re-add flag strings to the Makefile or CI workflow — they will drift.
-- The compose sample files pass `COMFYUI_FLAGS` through with a `--enable-manager`
-  fallback (the image itself bakes no flags) — set it empty to disable the manager.
+- The compose sample files pass the manager flags at runtime (see Security posture
+  above) — do not add flag strings to the Makefile or CI.
 - Runtime port is `EXPOSED_PORT` (default 8188), set as env at build time.
 
 ## Testing

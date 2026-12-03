@@ -15,8 +15,7 @@
 #   TORCHVISION_VERSION - torchvision version (default 0.29.2)
 #   TORCH_INDEX_URL  - wheel index (default cu134)
 #   COMFYUI_FLAGS    - extra flags for main.py (default empty). The manager is not
-#                        enabled by the image itself — the compose samples pass
-#                        --enable-manager at runtime; no flag here keeps it off
+#                        enabled by the image itself — the compose samples enable it at runtime
 #   EXPOSED_PORT     - port ComfyUI listens on (default 8188)
 #   EXTRA_PIP_REQS   - comma-separated extra pip requirement pins
 #

@@ -204,7 +204,7 @@ This runs `<engine> build` with the defaults from `Containerfile` (`COMFYUI_REF`
 | `TORCH_VERSION` | `2.15.0` |
 | `TORCHVISION_VERSION` | `0.29.2` |
 | `TORCH_INDEX_URL` | `https://download.pytorch.org/whl/cu134` |
-| `COMFYUI_FLAGS` | *(empty)* | Extra flags for `main.py`. The image bakes no flags — the compose samples pass `--enable-manager` at runtime; set empty in `.env` to keep the manager disabled. |
+| `COMFYUI_FLAGS` | *(empty)* | Extra flags for `main.py`. The image bakes none — the compose samples enable the manager by default; see the security note below. |
 | `EXPOSED_PORT` | `8188` |
 | `EXTRA_PIP_REQS` | *(empty)* — comma-separated extra pip pins |
 
@@ -214,10 +214,9 @@ to the PyTorch wheel index and GitHub.
 
 **Security note.** The container binds `0.0.0.0` (all interfaces) with **no
 authentication**. Run the container only on a **trusted local network** — never
-expose it to the internet or an untrusted network. The ComfyUI-Manager is installed
-in the image (not enabled by the image itself) — the sample compose files pass
-`--enable-manager` at runtime, which lets it download and install custom nodes over
-the network — set `COMFYUI_FLAGS=` (empty) in `.env` to keep it disabled.
+expose it to the internet or an untrusted network. The sample compose files enable
+the ComfyUI-Manager by default (it can download and install custom nodes over the
+network) — set `COMFYUI_FLAGS=` (empty) in `.env` to keep it disabled.
 
 ---
 
@@ -246,9 +245,8 @@ mount labels itself.
 
 Runtime flags are passed via the `COMFYUI_FLAGS` environment variable, which
 overrides the image's baked default (none — the image bakes no flags). The sample
-compose files pass `--enable-manager` by default — the manager is enabled out of
-the box. To keep the manager disabled, set `COMFYUI_FLAGS=` (empty) in `.env` —
-compose then passes the empty value through and it wins over the image default.
+compose files pass `--enable-manager --enable-manager-legacy-ui` by default; set
+`COMFYUI_FLAGS=` (empty) in `.env` to keep the manager disabled.
 
 Then open **http://localhost:<EXPOSED_PORT>** (8188 by default).
 

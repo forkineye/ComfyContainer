@@ -24,10 +24,9 @@ TORCH_VERSION ?= 2.15.0
 TORCHVISION_VERSION ?= 0.29.2
 TORCH_INDEX_URL ?= https://download.pytorch.org/whl/cu134
 EXPOSED_PORT ?= 8188
-# Optional COMFYUI_FLAGS override (default: empty — the image itself enables no flags;
-# the compose samples pass --enable-manager at runtime).
-# Pass it only when explicitly set (.env or make variable); otherwise the
-# Containerfile default applies.
+# Optional COMFYUI_FLAGS override (default: empty — the image itself enables no
+# flags; the compose samples enable the manager at runtime). Pass it only when
+# explicitly set (.env or make variable); otherwise the Containerfile default applies.
 ifneq ($(strip $(COMFYUI_FLAGS)),)
 COMFYUI_FLAGS_ARG := --build-arg COMFYUI_FLAGS="$(COMFYUI_FLAGS)"
 else
