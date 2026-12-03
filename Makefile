@@ -40,7 +40,7 @@ endif
 .PHONY: help build build-latest push-ghcr
 
 help: ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## ' Makefile | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 build-latest: ## Build the local image tagged :latest (+ <comfyui>)
 	@test -n "$(COMFYUI_REF)" || { echo "error: could not resolve the latest ComfyUI release from GitHub (offline or rate-limited) — set COMFYUI_REF=vX.Y.Z in .env or pass it as a make variable" >&2; exit 1; }
