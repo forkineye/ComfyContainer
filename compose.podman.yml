@@ -67,4 +67,4 @@ services:
     shm_size: 1g
     # GPU access needs the NVIDIA container toolkit. On Fedora SELinux hosts,
     # set: sudo setsebool -P container_use_devices on
-    # If devices: does not work on your host, see README "Running with GPU".
+    # If devices: does not work on your host, see docs/INSTALL.md step 7 (choose the right GPU).

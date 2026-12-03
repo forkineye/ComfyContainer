@@ -46,4 +46,4 @@ services:
       EXPOSED_PORT: ${EXPOSED_PORT:-8188}
     restart: unless-stopped
     shm_size: 1g
-    # If devices: does not work on your host, see README "Running with GPU".
+    # If devices: does not work on your host, see docs/INSTALL.md step 7 (choose the right GPU).

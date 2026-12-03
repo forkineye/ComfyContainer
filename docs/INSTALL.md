@@ -1,5 +1,7 @@
 # Installing ComfyContainer
 
+For the short version, see the [README](../README.md). This guide is the full, step-by-step reference.
+
 This guide walks a human through everything needed to run the ComfyUI container on a
 GPU host — from a clean Fedora/RHEL-like system to a serving ComfyUI at
 `http://localhost:<EXPOSED_PORT>` (8188 by default — the configured
@@ -9,8 +11,7 @@ SELinux, and the ComfyContainer build/run itself.
 Everything is tested on **Fedora 45, x86_64, Podman 6.2.0 + podman-compose 1.6.0,
 NVIDIA driver 620.70.06, NVIDIA Container Toolkit 1.20.2** on a multi-GPU host. Docker is
 supported, too — every script and automation uses podman when it is available and
-falls back to docker otherwise (see "Container engines" and "Container engine"
-below).
+falls back to docker otherwise.
 
 ---
 
@@ -71,8 +72,7 @@ toolkit and SELinux steps below are Fedora-specific; on non-SELinux systems skip
 
 Requires docker >= 25 (CDI device-selector support) with the NVIDIA Container
 Toolkit. No `podman-compose` needed — `docker compose` handles the compose file, and
-`make` generates a docker-compatible variant automatically (see "Container engines"
-in the README).
+`compose.docker.yml` is the committed docker equivalent — no variant generation, no make step.
 
 ---
 
@@ -188,7 +188,8 @@ The `devices:` section of both compose samples defaults to
 ## 8. Build the image (optional — development only)
 
 Skip this for normal installs — use the published image from step 6. Build from scratch
-only if you are developing the image or want different pinned defaults:
+only if you are developing the image or want different pinned defaults — see
+[DEVELOPMENT.md](DEVELOPMENT.md) for the full build reference:
 
 ```bash
 cd ComfyContainer
@@ -314,9 +315,9 @@ curl -fsS http://127.0.0.1:<EXPOSED_PORT>/ | head -5  # default port: 8188
 - **Attention & kernel backends**: the image runs the **default PyTorch SDPA attention**
   (with FLASH→CUDNN→EFFICIENT→MATH priority) and the **cuda** kernel backend (triton
   disabled — see the "Compute backends & attention paths" section of
-  [README.md](../README.md#compute-backends--attention-paths)). Enable triton only for
+  [docs/GPU.md](GPU.md)). Enable triton only for
   quantized/weight-only paths and only after measuring a win:
-  `python3 main.py ... --enable-triton-backend`. See the README for when to install
+  `python3 main.py ... --enable-triton-backend`. See docs/GPU.md for when to install
   `sageattn3` / `flash-attn` and how to select `"comfy_kitchen_int8"` attention.
 
 - **Different GPU**: set `GPU_SELECTOR` in `.env`, or edit `devices:` in your `compose.yml` (step 7).
