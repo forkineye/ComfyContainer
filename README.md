@@ -161,9 +161,7 @@ rename it to `compose.yml` (gitignored) — plain `podman compose up -d` /
 
 ## Shortcuts
 
-- **Host paths**: `./data/{models,input,output,custom_nodes,temp,user}` (created on first
-  run; edit your `compose.yml` to change). SELinux-safe `:z` labels are applied automatically
-  (podman only; stripped automatically for docker).
+- **Host paths**: one directory per runtime component (`models`, `input`, `output`, `custom_nodes`, `temp`, `user`) under `DATA_DIR` (default `./data`; set `DATA_DIR` in `.env` to relocate the whole set). SELinux-safe `:z` labels are applied automatically (podman only; stripped automatically for docker).
 - **GPU**: all GPUs by default (`nvidia.com/gpu=all`). If a GPU on your host is
   already in use by another process, set `GPU_SELECTOR=<index-or-uuid>` in `.env`
   or pass it to compose to pass through only the idle GPU — see
@@ -176,7 +174,7 @@ rename it to `compose.yml` (gitignored) — plain `podman compose up -d` /
   downloading to the browser. The extension is loaded as a custom node baked into the
   image (`/opt/ComfyUI/baked_custom_nodes/`, via an auto-loaded
   `extra_model_paths.yaml` — no flags, no compose changes); your host-mounted
-  `./data/custom_nodes` keeps working alongside it. Only allowlisted hosts
+  `custom_nodes` subdirectory under `DATA_DIR` keeps working alongside it. Only allowlisted hosts
   (huggingface.co, civitai.com, civitai.red) and plain model basenames are fetched;
   anything else falls back to the normal browser download. This is intentionally the
   same trust class as the otherwise-enabled ComfyUI-Manager.

@@ -15,12 +15,26 @@ services:
     ports:
       - "${EXPOSED_PORT:-8188}:${EXPOSED_PORT:-8188}"
     volumes:
-      - ./data/models:/opt/ComfyUI/models
-      - ./data/input:/opt/ComfyUI/input
-      - ./data/output:/opt/ComfyUI/output
-      - ./data/custom_nodes:/opt/ComfyUI/custom_nodes
-      - ./data/temp:/opt/ComfyUI/temp
-      - ./data/user:/opt/ComfyUI/user
+      # One bind mount per runtime directory; root dir comes from DATA_DIR (./data).
+      # Long syntax so the source path can't be misparsed (colons in DATA_DIR).
+      - type: bind
+        source: ${DATA_DIR:-./data}/models
+        target: /opt/ComfyUI/models
+      - type: bind
+        source: ${DATA_DIR:-./data}/input
+        target: /opt/ComfyUI/input
+      - type: bind
+        source: ${DATA_DIR:-./data}/output
+        target: /opt/ComfyUI/output
+      - type: bind
+        source: ${DATA_DIR:-./data}/custom_nodes
+        target: /opt/ComfyUI/custom_nodes
+      - type: bind
+        source: ${DATA_DIR:-./data}/temp
+        target: /opt/ComfyUI/temp
+      - type: bind
+        source: ${DATA_DIR:-./data}/user
+        target: /opt/ComfyUI/user
     devices:
       # Default: all GPUs. If a GPU on your host is already in use, set GPU_SELECTOR
       # in .env (or pass it to compose) to pass through only the idle GPU.

@@ -236,12 +236,15 @@ docker compose up -d
 ```
 
 The compose file
-bind-mounts `./data/{models,input,output,custom_nodes,temp,user}` into
-`/opt/ComfyUI/<same>` and passes all GPUs via `devices: ["nvidia.com/gpu=${GPU_SELECTOR:-all}"]`
+bind-mounts one directory per runtime component (`models`, `input`, `output`, `custom_nodes`,
+`temp`, `user`) into `/opt/ComfyUI/<same>`, with all of them rooted at `DATA_DIR` (default `./data`),
+and passes all GPUs via `devices: ["nvidia.com/gpu=${GPU_SELECTOR:-all}"]`
 (narrow with `GPU_SELECTOR` in `.env`).
 The podman sample carries SELinux `:z` mount labels (needed on Fedora enforcing
 hosts); the docker sample is the same file without those labels — docker handles
-mount labels itself.
+mount labels itself. The podman sample sets the labels via the long syntax
+(`bind: {selinux: z}`), which also keeps paths containing colons or spaces from
+breaking the mount.
 
 Runtime flags are passed via the `COMFYUI_FLAGS` environment variable, which
 overrides the image's baked default (none — the image bakes no flags). The sample
@@ -252,9 +255,9 @@ Then open **http://localhost:<EXPOSED_PORT>** (8188 by default).
 
 ### Persistence
 
-All runtime state lives under `./data/` on the host (bind-mounted). Change the paths by
-editing your `compose.yml`. Put your models into
-`./data/models` — ComfyUI expects `models/checkpoints/`, `models/loras/`, `models/vae/`
+All runtime state lives under `DATA_DIR` (default `./data`) on the host (bind-mounted).
+Set `DATA_DIR` in `.env` to relocate the root. Put your models into the `models`
+subdirectory of `DATA_DIR` — ComfyUI expects `models/checkpoints/`, `models/loras/`, `models/vae/`
 etc. (create the subdirectories yourself; the empty skeletons are not created for you).
 
 The image also bakes a small extension (`extensions/server-model-download/` in the repo,
@@ -264,7 +267,7 @@ frontend's "Missing models" **Download** button fetch the file **server-side** i
 civitai.com, civitai.red) and plain model basenames are fetched; anything else falls back
 to the normal browser download. The extension auto-loads via the image's baked
 `extra_model_paths.yaml` — no flags or compose changes — and your host-mounted
-`./data/custom_nodes` keeps working alongside it. The new endpoint is intentionally the
+`custom_nodes` subdirectory under `DATA_DIR` keeps working alongside it. The new endpoint is intentionally the
 same trust class as the otherwise-enabled ComfyUI-Manager node installs; do not expose
 the container beyond the trusted network.
 
