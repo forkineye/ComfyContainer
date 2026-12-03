@@ -152,6 +152,40 @@ class RouteLogicTests(unittest.TestCase):
         status, payload = self.download()
         self.assertEqual(status, 409)
         self.assertIn("already being downloaded", payload["error"])
+        self.assertEqual(payload.get("job_id"), self.spawned[0][0])
+
+    def test_active_lists_downloading_jobs(self):
+        self.assertEqual(ext._handle_active()[1], {"jobs": []})
+        status, payload = self.download()
+        self.assertEqual(status, 200)
+        _, active = ext._handle_active()
+        self.assertEqual(len(active["jobs"]), 1)
+        job = active["jobs"][0]
+        self.assertEqual(job["job_id"], payload["job_id"])
+        self.assertEqual(job["name"], "model.safetensors")
+        self.assertEqual(job["directory"], "checkpoints")
+        self.assertEqual(job["received_bytes"], 0)
+        self.assertIsNone(job["total_bytes"])
+
+    def test_prune_keeps_downloading_jobs_even_when_stale(self):
+        self.download()
+        job_id = self.spawned[0][0]
+        with ext._JOBS_LOCK:
+            ext._JOBS[job_id]["created"] = time.time() - ext.JOB_TTL_SECONDS - 1
+        ext._prune_jobs(time.time())
+        self.assertIn(job_id, ext._JOBS)
+        with ext._JOBS_LOCK:
+            ext._JOBS[job_id]["status"] = "done"
+        ext._prune_jobs(time.time())
+        self.assertNotIn(job_id, ext._JOBS)
+
+    def test_active_excludes_finished_jobs(self):
+        self.download()
+        job_id = self.spawned[0][0]
+        with ext._JOBS_LOCK:
+            ext._JOBS[job_id]["status"] = "done"
+        _, active = ext._handle_active()
+        self.assertEqual(active["jobs"], [])
 
     def test_download_rejected_when_too_many_concurrent(self):
         with ext._JOBS_LOCK:

@@ -37,11 +37,12 @@ JOB_TTL_SECONDS = 3600
 
 def _prune_jobs(now):
     with _JOBS_LOCK:
-        stale = [jid for jid, job in _JOBS.items() if now - job["created"] > JOB_TTL_SECONDS]
+        stale = [jid for jid, job in _JOBS.items() if job["status"] != "downloading" and now - job["created"] > JOB_TTL_SECONDS]
         for jid in stale:
             del _JOBS[jid]
         if len(_JOBS) > MAX_JOBS:
-            for jid in sorted(_JOBS, key=lambda j: _JOBS[j]["created"])[: len(_JOBS) - MAX_JOBS]:
+            evictable = [jid for jid, job in _JOBS.items() if job["status"] != "downloading"]
+            for jid in sorted(evictable, key=lambda j: _JOBS[j]["created"])[: max(0, len(_JOBS) - MAX_JOBS)]:
                 del _JOBS[jid]
 
 
@@ -68,6 +69,21 @@ def _valid_name(name):
     if os.path.splitext(name)[1].lower() not in ALLOWED_EXTENSIONS:
         return None
     return name
+
+
+def _active_jobs():
+    with _JOBS_LOCK:
+        return [
+            {
+                "job_id": jid,
+                "name": job.get("name"),
+                "directory": job.get("directory"),
+                "received_bytes": job["received"],
+                "total_bytes": job["total"],
+            }
+            for jid, job in _JOBS.items()
+            if job["status"] == "downloading"
+        ]
 
 
 def _valid_directory(directory):
@@ -167,7 +183,11 @@ def _handle_download(body):
     key = (directory_name, name)
     with _JOBS_LOCK:
         if key in _ACTIVE:
-            return 409, {"error": f"{name} is already being downloaded"}
+            existing = next((jid for jid, job in _JOBS.items() if job.get("key") == key), None)
+            payload = {"error": f"{name} is already being downloaded"}
+            if existing:
+                payload["job_id"] = existing
+            return 409, payload
         downloading = sum(1 for job in _JOBS.values() if job["status"] == "downloading")
         if downloading >= MAX_CONCURRENT:
             return 429, {"error": "too many concurrent downloads"}
@@ -178,6 +198,9 @@ def _handle_download(body):
             "total": None,
             "error": None,
             "created": time.time(),
+            "name": name,
+            "directory": directory_name,
+            "key": key,
         }
 
     try:
@@ -189,6 +212,10 @@ def _handle_download(body):
         return 500, {"error": f"cannot start download: {exc}"}
 
     return 200, {"job_id": job_id}
+
+
+def _handle_active():
+    return 200, {"jobs": _active_jobs()}
 
 
 def _handle_status(job_id):
@@ -230,6 +257,13 @@ def _register_routes():
         if status == 200:
             return web.json_response(payload)
         return web.json_response(payload, status=status)
+
+    @server.routes.get("/server_model_download/active")
+    async def active(request):
+        from aiohttp import web
+
+        status_code, payload = _handle_active()
+        return web.json_response(payload, status=status_code)
 
     @server.routes.get("/server_model_download/status/{job_id}")
     async def status(request):

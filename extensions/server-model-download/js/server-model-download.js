@@ -131,6 +131,29 @@ async function pollJob(jobId, filename, directory, progressEl) {
   }
 }
 
+const trackedJobs = new Set()
+
+function attachToJob(jobId, filename, directory) {
+  if (trackedJobs.has(jobId)) return
+  trackedJobs.add(jobId)
+  const progressEl = toast(`Downloading ${filename}…`, 'info', 0)
+  void pollJob(jobId, filename, directory, progressEl).finally(() => trackedJobs.delete(jobId))
+}
+
+async function showActiveDownloads() {
+  let data
+  try {
+    const res = await fetch('/server_model_download/active')
+    if (!res.ok) return
+    data = await res.json()
+  } catch {
+    return
+  }
+  for (const job of data.jobs || []) {
+    if (job.job_id && job.name) attachToJob(job.job_id, job.name, job.directory)
+  }
+}
+
 async function startServerDownload(url, filename, directory) {
   let resp
   try {
@@ -150,6 +173,11 @@ async function startServerDownload(url, filename, directory) {
     // Non-JSON error page — fall through with a generic message.
   }
   if (!resp.ok) {
+    if (data.job_id) {
+      // Already downloading — attach to the in-flight job instead of erroring out.
+      attachToJob(data.job_id, filename, directory)
+      return
+    }
     toast(`Download of ${filename}: ${data.error || `server error (${resp.status})`}`, 'error')
     return
   }
@@ -157,8 +185,7 @@ async function startServerDownload(url, filename, directory) {
     toast(`Download of ${filename}: the server returned no job id.`, 'error')
     return
   }
-  const progressEl = toast(`Downloading ${filename}…`, 'info', 0)
-  void pollJob(data.job_id, filename, directory, progressEl)
+  attachToJob(data.job_id, filename, directory)
 }
 
 const originalClick = HTMLAnchorElement.prototype.click
@@ -188,5 +215,6 @@ app.registerExtension({
     // The anchor patch installed above is the only interception point the
     // compiled frontend offers (openUrlInNewTab creates a detached anchor and
     // clicks it); gated-repo links and non-allowlisted URLs pass through.
+    showActiveDownloads()
   },
 })
