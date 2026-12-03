@@ -1,0 +1,7 @@
+# Loaded by main.py's apply_custom_paths() at startup (no flag needed).
+# Adds /opt/ComfyUI/baked_custom_nodes to the custom_nodes search path so the
+# baked server-model-download extension is loaded alongside — not replacing —
+# the host-mounted /opt/ComfyUI/custom_nodes.
+comfycontainer-baked:
+  base_path: /opt/ComfyUI/baked_custom_nodes
+  custom_nodes: .

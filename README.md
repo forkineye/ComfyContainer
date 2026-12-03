@@ -170,6 +170,16 @@ rename it to `compose.yml` (gitignored) — plain `podman compose up -d` /
   [docs/INSTALL.md](docs/INSTALL.md#7-choose-the-right-gpu-very-important) for selection.
 - **SELinux**: `sudo setsebool -P container_use_devices on` is required on Fedora enforcing hosts (podman only — docker handles mounts its own way).
 - **Flags/port**: the port defaults to `8188` (`EXPOSED_PORT`). The image ships no flags for `main.py` — the sample compose files pass `--enable-manager --enable-manager-legacy-ui` at runtime to enable the ComfyUI-Manager (it can download and install custom nodes). Set `COMFYUI_FLAGS=` (empty) in `.env` to keep the manager disabled.
+- **Server-side model downloads**: the image bakes a small extension
+  (`extensions/server-model-download/`) that makes the frontend's "Missing models"
+  Download button fetch the file **server-side** into `models/<directory>/` instead of
+  downloading to the browser. The extension is loaded as a custom node baked into the
+  image (`/opt/ComfyUI/baked_custom_nodes/`, via an auto-loaded
+  `extra_model_paths.yaml` — no flags, no compose changes); your host-mounted
+  `./data/custom_nodes` keeps working alongside it. Only allowlisted hosts
+  (huggingface.co, civitai.com, civitai.red) and plain model basenames are fetched;
+  anything else falls back to the normal browser download. This is intentionally the
+  same trust class as the otherwise-enabled ComfyUI-Manager.
 - **Security**: the container binds `0.0.0.0` with **no authentication**. Run this container only on a **trusted local network** — never expose it to the internet or an untrusted network. The compose samples enable the ComfyUI-Manager by default (not baked into the image) — it can download and install custom nodes over the network (see **Flags/port** above to disable).
 
 ## Build args

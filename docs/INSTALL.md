@@ -257,6 +257,17 @@ editing your `compose.yml`. Put your models into
 `./data/models` — ComfyUI expects `models/checkpoints/`, `models/loras/`, `models/vae/`
 etc. (create the subdirectories yourself; the empty skeletons are not created for you).
 
+The image also bakes a small extension (`extensions/server-model-download/` in the repo,
+installed into `/opt/ComfyUI/baked_custom_nodes/` inside the image) that makes the
+frontend's "Missing models" **Download** button fetch the file **server-side** into
+`models/<directory>/` — no manual file moving. Only allowlisted hosts (huggingface.co,
+civitai.com, civitai.red) and plain model basenames are fetched; anything else falls back
+to the normal browser download. The extension auto-loads via the image's baked
+`extra_model_paths.yaml` — no flags or compose changes — and your host-mounted
+`./data/custom_nodes` keeps working alongside it. The new endpoint is intentionally the
+same trust class as the otherwise-enabled ComfyUI-Manager node installs; do not expose
+the container beyond the trusted network.
+
 ---
 
 ## 10. Verify the installation

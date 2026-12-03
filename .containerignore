@@ -13,3 +13,5 @@ compose.podman.yml
 compose.docker.yml
 .containerignore
 scripts
+__pycache__
+*.pyc

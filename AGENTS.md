@@ -25,6 +25,11 @@ before changing the image defaults, flags, or networking.
 
 ## Build / defaults
 
+- The image bakes one custom node, `extensions/server-model-download/` (server-side
+  model downloads for the Missing Models list). It is loaded via an auto-loaded
+  `/opt/ComfyUI/extra_model_paths.yaml` pointing at
+  `/opt/ComfyUI/baked_custom_nodes/` — do not move it under `data/` (excluded from
+  the build context) and do not add flags to load it.
 - The single source of truth for the default build args is `Containerfile`.
   Exception: `COMFYUI_REF` has no pinned default — the Makefile and CI resolve
   the latest release from GitHub at build/publish time and pass it as a build

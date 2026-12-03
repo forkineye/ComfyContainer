@@ -80,6 +80,13 @@ RUN if [ ! -f /opt/ComfyUI/manager_requirements.txt ]; then \
     && python3 -m pip install --no-cache-dir \
         -r /opt/ComfyUI/manager_requirements.txt
 
+# --- Baked server-model-download extension ---
+# Delivered by the image itself: loaded as a custom node from
+# /opt/ComfyUI/baked_custom_nodes (see extra_model_paths.yaml, auto-loaded by
+# main.py — no flags). User-mounted /opt/ComfyUI/custom_nodes keeps working.
+COPY extensions/server-model-download/ /opt/ComfyUI/baked_custom_nodes/server-model-download/
+COPY extensions/server-model-download/extra_model_paths.yaml /opt/ComfyUI/extra_model_paths.yaml
+
 # --- Optional extra pip requirements (extensibility hook) ---
 RUN if [ -n "${EXTRA_PIP_REQS}" ]; then \
         python3 -m pip install --no-cache-dir $(echo "${EXTRA_PIP_REQS}" | tr ',' ' '); \
