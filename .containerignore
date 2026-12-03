@@ -1,7 +1,6 @@
 .git
 .gitignore
 .github
-.release-version
 .env
 .env.*
 !.env.example

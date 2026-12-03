@@ -41,7 +41,6 @@ and `compose.docker.yml` are committed as-is.
 ```
 Containerfile              # engine-agnostic build
 .containerignore           # keep build context small
-.release-version           # integer increment (single-line)
 .env.example               # documented defaults
 compose.podman.yml         # podman sample (:z SELinux labels)
 compose.docker.yml         # docker sample (same, without :z labels)
@@ -56,10 +55,18 @@ docs/DEVELOPMENT.md        # this file
 
 ## Versioning
 
-- Base image tag scheme: `<comfyui-version>-<increment>`, e.g. `v0.47.0-1`. Increment is
-  stored in `.release-version` and resets to `1` for a new ComfyUI base version.
-- `main` branch builds tag `latest` + the computed `<comfyui>-<increment>`.
-- Release tags (`v*`) additionally push that exact tag.
+- Builds happen only on tag pushes (`v*`). The pipeline tags the image with three names:
+  `latest` (always updated), the git tag (e.g. `v1.2.0`, unique per release), and the ComfyUI
+  version the build resolved (e.g. `v0.47.0`, shared across releases on the same ComfyUI base).
+- The git tag is the canonical release identifier — pin it if you want a specific build.
+  The ComfyUI version tag is for discovery (“which ComfyUI does this build contain?”) and may
+  be overwritten by a newer release on the same ComfyUI base.
+- Release tags are created by tagging a commit and pushing the tag, e.g. `git push --tags`.
+  That publishes the release image: the git tag and the ComfyUI version tag are pushed every
+  time, `latest` moves only for stable tags (anything with a `-`, like `v1.2.0-rc1`, skips
+  `latest` and the ComfyUI version tag).
+- The ComfyUI version tag is re-pushed whenever a stable release is cut on the same ComfyUI
+  base, so it reflects the newest stable release on that base — not any specific one.
 
 ## Runtime extensions
 

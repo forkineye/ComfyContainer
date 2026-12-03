@@ -63,8 +63,11 @@ echo 'COMFYUI_FLAGS=' > .env
 ```
 
 **Pin the ComfyUI release**: the published image is built from the latest ComfyUI release
-at publish time — there is nothing to pin at runtime. To build your own against a specific
-release, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+at publish time — there is nothing to pin at runtime. Published images come in three tags:
+`latest` (newest release — not moved by pre-release tags like `v1.2.0-rc1`), the release
+tag (e.g. `v1.2.0`, the pin you want if you want a specific build), and the ComfyUI version
+inside it (e.g. `v0.47.0`, for discovery). To
+build your own against a specific release, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Data & persistence
 

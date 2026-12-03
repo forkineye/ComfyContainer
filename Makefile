@@ -16,8 +16,7 @@ IMAGE_NAME ?= ghcr.io/forkineye/comfycontainer
 ifeq ($(origin COMFYUI_REF),undefined)
 COMFYUI_REF = $(shell curl -fsSL --max-time 5 -s https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest 2>/dev/null | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1)
 endif
-INCREMENT ?= $(shell cat .release-version 2>/dev/null || echo 1)
-TAG ?= $(COMFYUI_REF)-$(INCREMENT)
+TAG ?= $(COMFYUI_REF)
 DOCKERFILE ?= Containerfile
 BASE_IMAGE ?= docker.io/nvidia/cuda:13.4.3-runtime-ubuntu24.04
 TORCH_VERSION ?= 2.15.0
@@ -43,7 +42,7 @@ endif
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
-build-latest: ## Build the local image tagged :latest (+ <comfyui>-<increment>)
+build-latest: ## Build the local image tagged :latest (+ <comfyui>)
 	@test -n "$(COMFYUI_REF)" || { echo "error: could not resolve the latest ComfyUI release from GitHub (offline or rate-limited) — set COMFYUI_REF=vX.Y.Z in .env or pass it as a make variable" >&2; exit 1; }
 	@echo "Using container engine: $(ENGINE)"
 	$(ENGINE) build --build-arg BASE_IMAGE=$(BASE_IMAGE) \
@@ -59,9 +58,11 @@ build-latest: ## Build the local image tagged :latest (+ <comfyui>-<increment>)
 
 build: build-latest ## Alias for build-latest
 
-push-ghcr: ## Push latest + computed tag to ghcr.io (requires auth + user approval)
+push-ghcr: ## Push latest + <comfyui> tag to ghcr.io (requires auth + user approval)
 	@test -n "$(COMFYUI_REF)" || { echo "error: could not resolve the latest ComfyUI release from GitHub (offline or rate-limited) — set COMFYUI_REF=vX.Y.Z in .env or pass it as a make variable" >&2; exit 1; }
 	@echo "WARNING: pushes to ghcr.io require explicit user approval." >&2
+	@echo "Local build provenance: $$(git describe --always --dirty 2>/dev/null || echo unknown)" >&2
+	@echo "This overwrites $(IMAGE_NAME):latest and :$(TAG) on ghcr.io (released images land on CI tags)." >&2
 	@read -r -p "Type 'yes' to push $(IMAGE_NAME):latest and :$(TAG) to ghcr.io: " ans; \
 		[ "$$ans" = "yes" ] || { echo "Aborted."; exit 1; }
 	$(ENGINE) login ghcr.io
